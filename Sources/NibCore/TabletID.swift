@@ -7,4 +7,9 @@ public enum TabletID {
     /// Requesting these string descriptor indices switches the firmware to full mode.
     public static let initializationStringIndices = [250, 200]
     public static let reportLength = 12
+    /// Full-mode digitizer range (OpenTabletDriver LetSketch WP9620C config, 254 × 158.75 mm).
+    public static let maxX = 50800
+    public static let maxY = 31750
+    /// Observed maximum pressure in full mode (0x2000).
+    public static let maxPressure = 8192
 }
