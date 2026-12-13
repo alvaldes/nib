@@ -32,6 +32,30 @@ struct AreaSettings: View {
             }
 
             Section {
+                Picker("Pen moves the cursor", selection: $driver.area.mode) {
+                    Text("Like a pen").tag(TabletArea.Mode.pen)
+                    Text("Like a mouse").tag(TabletArea.Mode.mouse)
+                }
+                .pickerStyle(.segmented)
+                if driver.area.mode == .mouse {
+                    LabeledContent("Speed") {
+                        HStack {
+                            Text("Slow").font(.caption).foregroundStyle(.secondary)
+                            TickSlider(value: $driver.area.mouseSpeed, values: Self.mouseSpeeds)
+                            Text("Fast").font(.caption).foregroundStyle(.secondary)
+                        }
+                        .frame(width: 300)
+                    }
+                }
+            } footer: {
+                Text(driver.area.mode == .pen
+                     ? "Each point of the tablet is a point on the screen. Best for drawing."
+                     : "The cursor moves as far as the pen does, from where it is, and stays put when you lift the pen.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
                 TabletAreaEditor(
                     region: regionBinding,
                     activeArea: normalizedActiveArea,
@@ -41,6 +65,8 @@ struct AreaSettings: View {
                 )
                 .aspectRatio(orientedSize.width / orientedSize.height, contentMode: .fit)
                 .frame(maxHeight: 320)
+                .disabled(driver.area.mode == .mouse)
+                .opacity(driver.area.mode == .mouse ? 0.45 : 1)
                 .padding(.vertical, 4)
 
                 Toggle("Keep proportions", isOn: $driver.area.keepProportions)
@@ -76,6 +102,9 @@ struct AreaSettings: View {
             }
         }
     }
+
+    /// Mouse-mode speeds, in screen points per millimeter of pen travel.
+    static let mouseSpeeds: [Double] = [2, 3, 4, 5, 6, 8, 10, 12, 15, 20, 25, 30]
 
     private var mainDisplayTitle: String {
         if let main = displays.first(where: \.isMain) { "Main Display (\(main.name))" } else { "Main Display" }

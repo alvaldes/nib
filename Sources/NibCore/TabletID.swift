@@ -12,4 +12,6 @@ public enum TabletID {
     public static let maxY = 31750
     /// Observed maximum pressure in full mode (0x2000).
     public static let maxPressure = 8192
+    /// Digitizer resolution: 50800 units over 254 mm.
+    public static let unitsPerMillimeter = 200
 }

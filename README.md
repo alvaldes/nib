@@ -40,6 +40,9 @@ example) will probably work, but only the WP9620C has been tested.
   map it to the main display, a specific display (remembered by UUID), or all displays,
   even when they only touch at a corner.
 - **Orientation.** Express keys left, top, right (left-handed) or bottom.
+- **Pen or mouse mode.** Absolute positioning for drawing, or relative movement like a mouse
+  (the cursor moves by the pen's travel and does not jump when you lift it), with adjustable
+  speed.
 - **Buttons and express keys.** Bind each one to a click, a keyboard shortcut (recorded by
   pressing it, Esc included), or **scroll**: hold the button and move the pen to scroll, with
   adjustable speed.
@@ -87,7 +90,7 @@ pause the tablet, and **Settings…** (`⌘,`):
 | Tab | What it configures |
 |---|---|
 | General | Tablet status, launch at login, permissions |
-| Area | Display, active area (drag to move, drag corners to resize), proportions, orientation |
+| Area | Pen or mouse mode, display, active area (drag to move, drag corners to resize), proportions, orientation |
 | Pen | Pressure curve |
 | Buttons | Profiles, pen buttons, express keys, scroll speed |
 

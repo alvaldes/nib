@@ -20,8 +20,13 @@ public enum PointerAction: Equatable, Sendable {
 
 /// Turns the stream of tablet reports into pointer actions, emitting
 /// transitions (proximity, tip, buttons, keys) exactly once.
-public struct PenEventPlanner: Sendable {
+public struct PenEventPlanner {
     public var mapper: AreaMapper
+    /// Displays the cursor may move on in mouse mode.
+    public var displays: [CGRect] = []
+    /// Current system cursor position; mouse mode starts from it when the pen arrives.
+    public var cursorLocation: () -> CGPoint = { .zero }
+    private var relative = RelativeMotion()
     public var pressureCurve = PressureCurve.default
     /// Raw pen pressure (0...1) of the last pen report, before the curve.
     public private(set) var lastRawPressure = 0.0
@@ -51,7 +56,7 @@ public struct PenEventPlanner: Sendable {
             actions.append(.proximity(entering: true))
         }
 
-        let point = mapper.map(x: state.x, y: state.y)
+        let point = position(for: state, entering: actions.contains(.proximity(entering: true)))
         let raw = min(Double(state.pressure) / Double(TabletID.maxPressure), 1)
         let pressure = pressureCurve.apply(raw)
         // A threshold also filters the hardware tip, so light touches do not click.
@@ -69,6 +74,13 @@ public struct PenEventPlanner: Sendable {
         actions += transition(.button1, from: &button1, to: state.button1, at: point)
         actions += transition(.button2, from: &button2, to: state.button2, at: point)
         return actions
+    }
+
+    private mutating func position(for state: PenState, entering: Bool) -> CGPoint {
+        guard mapper.mode == .mouse else { return mapper.map(x: state.x, y: state.y) }
+        if entering { relative.begin(at: cursorLocation()) }
+        relative.pointsPerMillimeter = mapper.mouseSpeed
+        return relative.move(to: mapper.tabletPoint(x: state.x, y: state.y), displays: displays)
     }
 
     private mutating func handleOutOfRange() -> [PointerAction] {

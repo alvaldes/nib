@@ -14,12 +14,16 @@ public struct AreaMapper: Sendable {
     /// Size as the user sees the tablet (swapped when portrait).
     private let orientedSize: CGSize
     private let rotation: TabletArea.Rotation
+    public let mode: TabletArea.Mode
+    public let mouseSpeed: Double
 
     public init(display: CGRect, area: TabletArea = .default,
                 tabletWidth: Int = TabletID.maxX, tabletHeight: Int = TabletID.maxY) {
         self.display = display
         self.tabletSize = CGSize(width: tabletWidth, height: tabletHeight)
         self.rotation = area.rotation
+        self.mode = area.mode
+        self.mouseSpeed = area.mouseSpeed
         let tablet = area.rotation.isPortrait
             ? CGSize(width: tabletHeight, height: tabletWidth)
             : CGSize(width: tabletWidth, height: tabletHeight)
@@ -58,6 +62,11 @@ public struct AreaMapper: Sendable {
     public func normalizedPosition(x: UInt16, y: UInt16) -> CGPoint {
         let p = oriented(x: x, y: y)
         return CGPoint(x: p.x / orientedSize.width, y: p.y / orientedSize.height)
+    }
+
+    /// Pen position in raw tablet units, in the user-facing orientation.
+    public func tabletPoint(x: UInt16, y: UInt16) -> CGPoint {
+        oriented(x: x, y: y)
     }
 
     /// Raw coordinates in the user-facing orientation, for a tablet turned clockwise.
