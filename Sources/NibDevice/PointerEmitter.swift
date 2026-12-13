@@ -3,16 +3,20 @@ import CoreGraphics
 import NibCore
 
 /// Posts pointer actions as native macOS tablet events (pressure-aware mouse events
-/// with the tablet-point subtype, plus tablet proximity events).
+/// with the tablet-point subtype, plus tablet proximity events), and performs the
+/// configured binding for pen buttons and express keys.
 public final class PointerEmitter {
+    public var buttonMap: ButtonMap
+
     private let source = CGEventSource(stateID: .hidSystemState)
     private let deviceID: Int64 = 1
-    private var heldButtons: Set<PenButton> = []
+    private var heldMouseButtons: Set<ButtonMap.MouseButton> = []
+    private var lastPoint = CGPoint.zero
     private var lastDown: (time: TimeInterval, point: CGPoint, count: Int64)?
 
-    public var onAuxKey: (Int, Bool) -> Void = { _, _ in }
-
-    public init() {}
+    public init(buttonMap: ButtonMap) {
+        self.buttonMap = buttonMap
+    }
 
     /// Whether this process may post events (Accessibility / "post event" permission).
     public static func hasPostEventAccess(prompt: Bool) -> Bool {
@@ -24,28 +28,63 @@ public final class PointerEmitter {
         case .proximity(let entering):
             postProximity(entering: entering)
         case .move(let point, let pressure, let dragging):
+            lastPoint = point
             postMouse(dragType(dragging: dragging), at: point, pressure: pressure)
         case .tipDown(let point, let pressure):
+            lastPoint = point
             postMouse(.leftMouseDown, at: point, pressure: pressure, clickState: nextClickState(at: point))
         case .tipUp(let point):
             postMouse(.leftMouseUp, at: point, pressure: 0, clickState: lastDown?.count ?? 1)
         case .buttonDown(let button, let point):
-            heldButtons.insert(button)
-            postMouse(button == .button1 ? .rightMouseDown : .otherMouseDown, at: point, pressure: 0, button: button)
+            perform(buttonMap.binding(for: .pen(button)), down: true, at: point)
         case .buttonUp(let button, let point):
-            heldButtons.remove(button)
-            postMouse(button == .button1 ? .rightMouseUp : .otherMouseUp, at: point, pressure: 0, button: button)
+            perform(buttonMap.binding(for: .pen(button)), down: false, at: point)
         case .auxKeyDown(let key):
-            onAuxKey(key, true)
+            perform(buttonMap.binding(for: .expressKey(key)), down: true, at: lastPoint)
         case .auxKeyUp(let key):
-            onAuxKey(key, false)
+            perform(buttonMap.binding(for: .expressKey(key)), down: false, at: lastPoint)
         }
     }
 
+    // MARK: - Bindings
+
+    private func perform(_ binding: ButtonMap.Binding, down: Bool, at point: CGPoint) {
+        switch binding {
+        case .none:
+            break
+        case .mouse(let button):
+            if down { heldMouseButtons.insert(button) } else { heldMouseButtons.remove(button) }
+            postMouse(mouseType(button, down: down), at: point, pressure: 0, button: button)
+        case .shortcut(let shortcut):
+            postKey(shortcut, down: down)
+        }
+    }
+
+    private func mouseType(_ button: ButtonMap.MouseButton, down: Bool) -> CGEventType {
+        switch button {
+        case .left: down ? .leftMouseDown : .leftMouseUp
+        case .right: down ? .rightMouseDown : .rightMouseUp
+        case .middle: down ? .otherMouseDown : .otherMouseUp
+        }
+    }
+
+    private func postKey(_ shortcut: KeyShortcut, down: Bool) {
+        guard let event = CGEvent(keyboardEventSource: source, virtualKey: shortcut.keyCode, keyDown: down) else { return }
+        var flags: CGEventFlags = []
+        if shortcut.modifiers.contains(.command) { flags.insert(.maskCommand) }
+        if shortcut.modifiers.contains(.shift) { flags.insert(.maskShift) }
+        if shortcut.modifiers.contains(.option) { flags.insert(.maskAlternate) }
+        if shortcut.modifiers.contains(.control) { flags.insert(.maskControl) }
+        event.flags = flags
+        event.post(tap: .cghidEventTap)
+    }
+
+    // MARK: - Pointer
+
     private func dragType(dragging: Bool) -> CGEventType {
-        if dragging { return .leftMouseDragged }
-        if heldButtons.contains(.button1) { return .rightMouseDragged }
-        if heldButtons.contains(.button2) { return .otherMouseDragged }
+        if dragging || heldMouseButtons.contains(.left) { return .leftMouseDragged }
+        if heldMouseButtons.contains(.right) { return .rightMouseDragged }
+        if heldMouseButtons.contains(.middle) { return .otherMouseDragged }
         return .mouseMoved
     }
 
@@ -63,11 +102,11 @@ public final class PointerEmitter {
     }
 
     private func postMouse(_ type: CGEventType, at point: CGPoint, pressure: Double,
-                           clickState: Int64 = 1, button: PenButton? = nil) {
+                           clickState: Int64 = 1, button: ButtonMap.MouseButton = .left) {
         let mouseButton: CGMouseButton = switch button {
-        case .button1: .right
-        case .button2: .center
-        case nil: .left
+        case .left: .left
+        case .right: .right
+        case .middle: .center
         }
         guard let event = CGEvent(mouseEventSource: source, mouseType: type,
                                   mouseCursorPosition: point, mouseButton: mouseButton) else { return }

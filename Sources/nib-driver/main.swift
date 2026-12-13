@@ -13,8 +13,9 @@ guard PointerEmitter.hasPostEventAccess(prompt: true) else {
 
 let display = CGDisplayBounds(CGMainDisplayID())
 var planner = PenEventPlanner(mapper: AreaMapper(display: display))
-let emitter = PointerEmitter()
-emitter.onAuxKey = { key, down in print("nib: express key \(key) \(down ? "down" : "up")") }
+let store = ButtonMapStore.standard
+let emitter = PointerEmitter(buttonMap: store.load())
+print("nib: bindings from \(store.url.path)")
 
 let tablet = TabletDevice { bytes in
     guard let report = ReportParser.parse(bytes) else { return }
