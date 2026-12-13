@@ -24,9 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let driver = DriverController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        if !DriverController.canPostEvents || !DriverController.canMonitorInput {
-            DriverController.requestPermissions()
-        }
+        DriverController.requestPermissions()
         driver.start()
     }
 }

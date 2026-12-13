@@ -58,7 +58,7 @@ struct GeneralSettings: View {
                 PermissionRow(
                     title: "Input Monitoring",
                     detail: "Reads the pen and the express keys.",
-                    granted: canMonitorInput,
+                    granted: driver.isTabletConnected || canMonitorInput,
                     settingsAnchor: "Privacy_ListenEvent"
                 )
             } header: {
@@ -198,7 +198,8 @@ struct BindingRow: View {
     }
 }
 
-/// Click to record the next key combination; Esc cancels.
+/// Click to record the next key combination (any key, Esc included);
+/// click again while recording to cancel.
 struct ShortcutRecorder: View {
     let shortcut: KeyShortcut
     let onChange: (KeyShortcut) -> Void
@@ -210,15 +211,14 @@ struct ShortcutRecorder: View {
             isRecording ? stopRecording() : startRecording()
         }
         .monospaced()
+        .help(isRecording ? "Press a key combination, or click to cancel" : "Click to record a shortcut")
         .onDisappear(perform: stopRecording)
     }
 
     private func startRecording() {
         isRecording = true
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            if event.keyCode != 0x35 {
-                onChange(KeyShortcut(keyCode: event.keyCode, modifiers: .init(event.modifierFlags)))
-            }
+            onChange(KeyShortcut(keyCode: event.keyCode, modifiers: .init(event.modifierFlags)))
             stopRecording()
             return nil
         }

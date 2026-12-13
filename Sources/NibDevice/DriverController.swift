@@ -67,17 +67,23 @@ public final class DriverController {
 
     // MARK: - Permissions
 
-    /// Accessibility ("post events"): required to move the pointer and press keys.
-    public static var canPostEvents: Bool { CGPreflightPostEventAccess() }
+    /// Accessibility: required to move the pointer and press keys.
+    /// The Accessibility switch in System Settings is reported by `AXIsProcessTrusted`;
+    /// `CGPreflightPostEventAccess` alone can stay false while posting already works.
+    public static var canPostEvents: Bool { AXIsProcessTrusted() || CGPreflightPostEventAccess() }
 
-    /// Input Monitoring: required to read the tablet.
+    /// Input Monitoring as granted by TCC. The tablet's vendor interface does not
+    /// require it, so prefer `canReadTablet` for what the user sees.
     public static var canMonitorInput: Bool {
         IOHIDCheckAccess(kIOHIDRequestTypeListenEvent) == kIOHIDAccessTypeGranted
     }
 
+    /// True when the tablet is actually being read, or TCC grants input access.
+    public var canReadTablet: Bool { isTabletConnected || Self.canMonitorInput }
+
     public static func requestPermissions() {
-        _ = CGRequestPostEventAccess()
-        _ = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent)
+        if !canPostEvents { _ = CGRequestPostEventAccess() }
+        if !canMonitorInput { _ = IOHIDRequestAccess(kIOHIDRequestTypeListenEvent) }
     }
 
     // MARK: - Private
