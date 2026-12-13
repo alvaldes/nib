@@ -75,30 +75,50 @@ public struct ButtonMap: Codable, Equatable, Sendable {
     }
 }
 
-/// Persists the button map as JSON; a missing or unreadable file yields the defaults.
-public struct ButtonMapStore: Sendable {
+/// Persists a settings value as JSON; a missing or unreadable file yields the default.
+public struct JSONStore<Value: Codable & Sendable>: Sendable {
     public let url: URL
+    public let defaultValue: Value
 
-    public init(url: URL) {
+    public init(url: URL, defaultValue: Value) {
         self.url = url
+        self.defaultValue = defaultValue
     }
 
-    /// `~/Library/Application Support/Nib/bindings.json`
-    public static var standard: ButtonMapStore {
+    /// `~/Library/Application Support/Nib/<name>`
+    public static func standard(_ name: String, defaultValue: Value) -> JSONStore {
         let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return ButtonMapStore(url: support.appendingPathComponent("Nib/bindings.json"))
+        return JSONStore(url: support.appendingPathComponent("Nib/\(name)"), defaultValue: defaultValue)
     }
 
-    public func load() -> ButtonMap {
+    public func load() -> Value {
         guard let data = try? Data(contentsOf: url),
-              let map = try? JSONDecoder().decode(ButtonMap.self, from: data) else { return .default }
-        return map
+              let value = try? JSONDecoder().decode(Value.self, from: data) else { return defaultValue }
+        return value
     }
 
-    public func save(_ map: ButtonMap) throws {
+    public func save(_ value: Value) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        try encoder.encode(map).write(to: url, options: .atomic)
+        try encoder.encode(value).write(to: url, options: .atomic)
     }
+}
+
+public typealias ButtonMapStore = JSONStore<ButtonMap>
+
+extension JSONStore where Value == ButtonMap {
+    public init(url: URL) {
+        self.init(url: url, defaultValue: .default)
+    }
+
+    /// `~/Library/Application Support/Nib/bindings.json`
+    public static var standard: ButtonMapStore { .standard("bindings.json", defaultValue: .default) }
+}
+
+public typealias PressureCurveStore = JSONStore<PressureCurve>
+
+extension JSONStore where Value == PressureCurve {
+    /// `~/Library/Application Support/Nib/pressure.json`
+    public static var standard: PressureCurveStore { .standard("pressure.json", defaultValue: .default) }
 }

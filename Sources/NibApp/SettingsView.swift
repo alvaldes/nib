@@ -10,6 +10,8 @@ struct SettingsView: View {
         TabView {
             GeneralSettings(driver: driver)
                 .tabItem { Label("General", systemImage: "gearshape") }
+            PenSettings(driver: driver)
+                .tabItem { Label("Pen", systemImage: "scribble.variable") }
             ButtonsSettings(driver: driver)
                 .tabItem { Label("Buttons", systemImage: "button.programmable") }
         }

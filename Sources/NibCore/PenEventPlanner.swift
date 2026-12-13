@@ -22,6 +22,9 @@ public enum PointerAction: Equatable, Sendable {
 /// transitions (proximity, tip, buttons, keys) exactly once.
 public struct PenEventPlanner: Sendable {
     public var mapper: AreaMapper
+    public var pressureCurve = PressureCurve.default
+    /// Raw pen pressure (0...1) of the last pen report, before the curve.
+    public private(set) var lastRawPressure = 0.0
     private var inRange = false
     private var tip = false
     private var button1 = false
@@ -49,15 +52,19 @@ public struct PenEventPlanner: Sendable {
         }
 
         let point = mapper.map(x: state.x, y: state.y)
-        let pressure = min(Double(state.pressure) / Double(TabletID.maxPressure), 1)
+        let raw = min(Double(state.pressure) / Double(TabletID.maxPressure), 1)
+        let pressure = pressureCurve.apply(raw)
+        // A threshold also filters the hardware tip, so light touches do not click.
+        let newTip = state.tip && (pressureCurve.threshold == 0 || raw > pressureCurve.threshold)
+        lastRawPressure = raw
         lastPoint = point
 
-        switch (tip, state.tip) {
+        switch (tip, newTip) {
         case (false, true): actions.append(.tipDown(point, pressure: pressure))
         case (true, false): actions.append(.tipUp(point))
-        default: actions.append(.move(point, pressure: pressure, dragging: state.tip))
+        default: actions.append(.move(point, pressure: pressure, dragging: newTip))
         }
-        tip = state.tip
+        tip = newTip
 
         actions += transition(.button1, from: &button1, to: state.button1, at: point)
         actions += transition(.button2, from: &button2, to: state.button2, at: point)

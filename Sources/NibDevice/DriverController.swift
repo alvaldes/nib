@@ -35,18 +35,33 @@ public final class DriverController {
         }
     }
 
+    public var pressureCurve: PressureCurve {
+        didSet {
+            planner.pressureCurve = pressureCurve
+            try? curveStore.save(pressureCurve)
+        }
+    }
+
+    /// Raw pen pressure (0...1) while the pen touches, for the curve preview.
+    public private(set) var livePressure = 0.0
+
     private let store: ButtonMapStore
+    private let curveStore: PressureCurveStore
     private let emitter: PointerEmitter
     private var planner: PenEventPlanner
     @ObservationIgnored private var tablet: TabletDevice?
     @ObservationIgnored private var screenObserver: NSObjectProtocol?
 
-    public init(store: ButtonMapStore = .standard) {
+    public init(store: ButtonMapStore = .standard, curveStore: PressureCurveStore = .standard) {
         let map = store.load()
+        let curve = curveStore.load()
         self.store = store
+        self.curveStore = curveStore
         self.buttonMap = map
+        self.pressureCurve = curve
         self.emitter = PointerEmitter(buttonMap: map)
         self.planner = PenEventPlanner(mapper: Self.mainDisplayMapper())
+        self.planner.pressureCurve = curve
     }
 
     public func start() {
@@ -92,6 +107,15 @@ public final class DriverController {
         guard isEnabled, let report = ReportParser.parse(bytes) else { return }
         for action in planner.handle(report) {
             emitter.post(action)
+        }
+        updateLivePressure(report)
+    }
+
+    /// Throttled so SwiftUI only redraws for visible changes.
+    private func updateLivePressure(_ report: TabletReport) {
+        let pressure: Double = if case .pen(let state) = report, state.tip { planner.lastRawPressure } else { 0 }
+        if abs(pressure - livePressure) >= 0.01 || (pressure == 0 && livePressure != 0) {
+            livePressure = pressure
         }
     }
 
