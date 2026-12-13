@@ -130,7 +130,7 @@ struct BindingRow: View {
     @Binding var binding: ButtonMap.Binding
 
     private enum Kind: Hashable {
-        case none, left, right, middle, shortcut
+        case none, left, right, middle, shortcut, scroll
     }
 
     private var kind: Binding<Kind> {
@@ -141,6 +141,7 @@ struct BindingRow: View {
             case .mouse(.right): .right
             case .mouse(.middle): .middle
             case .shortcut: .shortcut
+            case .scroll: .scroll
             }
         } set: { newKind in
             switch newKind {
@@ -148,6 +149,7 @@ struct BindingRow: View {
             case .left: binding = .mouse(.left)
             case .right: binding = .mouse(.right)
             case .middle: binding = .mouse(.middle)
+            case .scroll: binding = .scroll
             case .shortcut:
                 if case .shortcut = binding { return }
                 binding = .shortcut(KeyShortcut(keyCode: 0x31))
@@ -169,6 +171,8 @@ struct BindingRow: View {
                     Text("Middle Click").tag(Kind.middle)
                     Divider()
                     Text("Keyboard Shortcut").tag(Kind.shortcut)
+                    Divider()
+                    Text("Scroll (hold and move the pen)").tag(Kind.scroll)
                 }
                 .labelsHidden()
                 .fixedSize()

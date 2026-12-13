@@ -35,12 +35,14 @@ struct AreaSettings: View {
                 TabletAreaEditor(
                     region: regionBinding,
                     activeArea: normalizedActiveArea,
-                    livePosition: driver.livePosition
+                    livePosition: driver.livePosition,
+                    keysOnRight: driver.area.leftHanded
                 )
                 .aspectRatio(CGFloat(TabletID.maxX) / CGFloat(TabletID.maxY), contentMode: .fit)
                 .padding(.vertical, 4)
 
                 Toggle("Keep proportions", isOn: $driver.area.keepProportions)
+                Toggle("Left-handed (rotate 180°)", isOn: $driver.area.leftHanded)
             } header: {
                 Text("Active Area")
             } footer: {
@@ -97,6 +99,8 @@ struct TabletAreaEditor: View {
     @Binding var region: CGRect
     let activeArea: CGRect
     let livePosition: CGPoint?
+    /// Where the express keys are, as the user sees the tablet.
+    let keysOnRight: Bool
 
     @State private var dragStart: CGRect?
 
@@ -112,6 +116,16 @@ struct TabletAreaEditor: View {
                     .fill(.quaternary.opacity(0.5))
                 RoundedRectangle(cornerRadius: 8)
                     .strokeBorder(.secondary.opacity(0.4))
+
+                // Express keys strip.
+                VStack(spacing: 4) {
+                    ForEach(0..<ButtonMap.expressKeyCount, id: \.self) { _ in
+                        Capsule().fill(.secondary.opacity(0.35)).frame(width: 4, height: 10)
+                    }
+                }
+                .frame(width: 10, height: size.height)
+                .offset(x: keysOnRight ? size.width + 4 : -14)
+                .allowsHitTesting(false)
 
                 Rectangle()
                     .fill(Color.accentColor.opacity(0.22))

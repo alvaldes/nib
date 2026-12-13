@@ -177,7 +177,7 @@ public final class DriverController {
     private func updateLivePosition(_ report: TabletReport) {
         switch report {
         case .pen(let state):
-            let position = CGPoint(x: Double(state.x) / Double(TabletID.maxX), y: Double(state.y) / Double(TabletID.maxY))
+            let position = planner.mapper.normalizedPosition(x: state.x, y: state.y)
             if let current = livePosition, hypot(position.x - current.x, position.y - current.y) < 0.004 { return }
             livePosition = position
         case .outOfRange:

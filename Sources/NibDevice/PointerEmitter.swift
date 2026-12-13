@@ -15,6 +15,12 @@ public final class PointerEmitter {
     }
     private var currentDisplay: Int?
     private var latch = BindingLatch()
+    /// Controls currently held with a scroll binding.
+    private var scrollHolds = 0
+    private var pan = PanTracker()
+    private var scrollRemainder = CGVector.zero
+    /// A tip press that started while scrolling; its release must not click either.
+    private var tipSuppressed = false
 
     private let source = CGEventSource(stateID: .hidSystemState)
     private let deviceID: Int64 = 1
@@ -38,12 +44,15 @@ public final class PointerEmitter {
         case .proximity(let entering):
             postProximity(entering: entering)
         case .move(let point, let pressure, let dragging):
+            if scrollHolds > 0 { scroll(to: point); return }
             lastPoint = point
             postMouse(dragType(dragging: dragging), at: point, pressure: pressure)
         case .tipDown(let point, let pressure):
+            if scrollHolds > 0 { tipSuppressed = true; return }
             lastPoint = point
             postMouse(.leftMouseDown, at: point, pressure: pressure, clickState: nextClickState(at: point))
         case .tipUp(let point):
+            if tipSuppressed { tipSuppressed = false; return }
             postMouse(.leftMouseUp, at: point, pressure: 0, clickState: lastDown?.count ?? 1)
         case .buttonDown(let button, let point):
             press(.pen(button), at: point)
@@ -78,6 +87,10 @@ public final class PointerEmitter {
             postMouse(mouseType(button, down: down), at: point, pressure: 0, button: button)
         case .shortcut(let shortcut):
             postKey(shortcut, down: down)
+        case .scroll:
+            scrollHolds = max(0, scrollHolds + (down ? 1 : -1))
+            pan.reset()
+            scrollRemainder = .zero
         }
     }
 
@@ -97,6 +110,24 @@ public final class PointerEmitter {
         if shortcut.modifiers.contains(.option) { flags.insert(.maskAlternate) }
         if shortcut.modifiers.contains(.control) { flags.insert(.maskControl) }
         event.flags = flags
+        event.post(tap: .cghidEventTap)
+    }
+
+    // MARK: - Scroll
+
+    /// Scrolls by the pen's movement, so the content follows the pen like a grabbed page.
+    /// The pointer stays where scrolling started.
+    private func scroll(to point: CGPoint) {
+        let delta = pan.delta(to: point)
+        let dx = delta.dx + scrollRemainder.dx
+        let dy = delta.dy + scrollRemainder.dy
+        let wheelX = Int32(dx.rounded(.towardZero))
+        let wheelY = Int32(dy.rounded(.towardZero))
+        scrollRemainder = CGVector(dx: dx - CGFloat(wheelX), dy: dy - CGFloat(wheelY))
+        guard wheelX != 0 || wheelY != 0,
+              let event = CGEvent(scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2,
+                                  wheel1: wheelY, wheel2: wheelX, wheel3: 0) else { return }
+        event.location = place(lastPoint)
         event.post(tap: .cghidEventTap)
     }
 

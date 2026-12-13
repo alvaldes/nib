@@ -39,6 +39,8 @@ public struct ButtonMap: Codable, Equatable, Sendable {
         case none
         case mouse(MouseButton)
         case shortcut(KeyShortcut)
+        /// While held, pen movement scrolls the content under the pointer.
+        case scroll
     }
 
     public static let expressKeyCount = 5

@@ -9,11 +9,15 @@ public struct AreaMapper: Sendable {
     public let display: CGRect
     /// Active area in raw tablet units.
     public let activeArea: CGRect
+    private let tabletSize: CGSize
+    private let leftHanded: Bool
 
     public init(display: CGRect, area: TabletArea = .default,
                 tabletWidth: Int = TabletID.maxX, tabletHeight: Int = TabletID.maxY) {
         self.display = display
         let tablet = CGSize(width: tabletWidth, height: tabletHeight)
+        self.tabletSize = tablet
+        self.leftHanded = area.leftHanded
         var active = CGRect(
             x: area.region.minX * tablet.width,
             y: area.region.minY * tablet.height,
@@ -38,9 +42,23 @@ public struct AreaMapper: Sendable {
     }
 
     public func map(x: UInt16, y: UInt16) -> CGPoint {
-        let nx = clamp((CGFloat(x) - activeArea.minX) / activeArea.width)
-        let ny = clamp((CGFloat(y) - activeArea.minY) / activeArea.height)
+        let p = oriented(x: x, y: y)
+        let nx = clamp((p.x - activeArea.minX) / activeArea.width)
+        let ny = clamp((p.y - activeArea.minY) / activeArea.height)
         return CGPoint(x: display.minX + nx * display.width, y: display.minY + ny * display.height)
+    }
+
+    /// Pen position in user-facing normalized tablet coordinates (0...1).
+    public func normalizedPosition(x: UInt16, y: UInt16) -> CGPoint {
+        let p = oriented(x: x, y: y)
+        return CGPoint(x: p.x / tabletSize.width, y: p.y / tabletSize.height)
+    }
+
+    /// Raw coordinates in the user-facing orientation (rotated 180° when left-handed).
+    private func oriented(x: UInt16, y: UInt16) -> CGPoint {
+        let point = CGPoint(x: CGFloat(x), y: CGFloat(y))
+        guard leftHanded else { return point }
+        return CGPoint(x: tabletSize.width - point.x, y: tabletSize.height - point.y)
     }
 
     private func clamp(_ value: CGFloat) -> CGFloat { min(max(value, 0), 1) }
