@@ -1,36 +1,41 @@
-// nib-driver: runs the tablet as a native macOS pen (pressure, buttons, express keys).
-import CoreGraphics
-import Foundation
-import NibCore
+// nib-driver: runs the tablet as a native macOS pen without the menu bar app.
+import AppKit
 import NibDevice
 
 setvbuf(stdout, nil, _IOLBF, 0)
 
-guard PointerEmitter.hasPostEventAccess(prompt: true) else {
-    print("nib: grant Accessibility to this terminal (System Settings → Privacy & Security), then run again")
-    exit(1)
+MainActor.assumeIsolated {
+    guard DriverController.canPostEvents else {
+        DriverController.requestPermissions()
+        print("nib: grant Accessibility to this terminal (System Settings → Privacy & Security), then run again")
+        exit(1)
+    }
+
+    let driver = DriverController()
+    driver.start()
+
+    let printer = StatusPrinter(driver: driver)
+    let timer = Timer(timeInterval: 0.25, repeats: true) { _ in
+        MainActor.assumeIsolated { printer.printIfChanged() }
+    }
+    RunLoop.main.add(timer, forMode: .default)
+    print("nib: Ctrl-C to stop.")
+    CFRunLoopRun()
 }
 
-let display = CGDisplayBounds(CGMainDisplayID())
-var planner = PenEventPlanner(mapper: AreaMapper(display: display))
-let store = ButtonMapStore.standard
-let emitter = PointerEmitter(buttonMap: store.load())
-print("nib: bindings from \(store.url.path)")
+/// Prints the driver status whenever it changes.
+@MainActor
+final class StatusPrinter {
+    let driver: DriverController
+    private var lastStatus: DriverController.Status?
 
-let tablet = TabletDevice { bytes in
-    guard let report = ReportParser.parse(bytes) else { return }
-    for action in planner.handle(report) {
-        emitter.post(action)
+    init(driver: DriverController) {
+        self.driver = driver
+    }
+
+    func printIfChanged() {
+        guard driver.status != lastStatus else { return }
+        lastStatus = driver.status
+        print("nib: \(driver.status)")
     }
 }
-
-do {
-    try TabletDevice.activateFullMode()
-    try tablet.start()
-} catch {
-    print("nib: \(error)")
-    exit(1)
-}
-
-print("nib: running on display \(Int(display.width))×\(Int(display.height)). Ctrl-C to stop.")
-CFRunLoopRun()
