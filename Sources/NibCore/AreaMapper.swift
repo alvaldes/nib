@@ -1,27 +1,38 @@
 import CoreGraphics
 
-/// Maps raw digitizer coordinates onto a display, preserving aspect ratio.
+/// Maps raw digitizer coordinates onto a display.
 ///
-/// The active tablet area is the largest centered region with the display's aspect
-/// ratio; it is stretched onto the whole display and positions outside it clamp.
+/// The active area is the configured tablet region; when it keeps proportions it is
+/// cropped, centered, to the display's aspect ratio. The active area is stretched onto
+/// the whole display and positions outside it clamp to the display edges.
 public struct AreaMapper: Sendable {
     public let display: CGRect
     /// Active area in raw tablet units.
     public let activeArea: CGRect
 
-    public init(display: CGRect, tabletWidth: Int = TabletID.maxX, tabletHeight: Int = TabletID.maxY) {
+    public init(display: CGRect, area: TabletArea = .default,
+                tabletWidth: Int = TabletID.maxX, tabletHeight: Int = TabletID.maxY) {
         self.display = display
         let tablet = CGSize(width: tabletWidth, height: tabletHeight)
-        let displayAspect = display.width / display.height
-        let tabletAspect = tablet.width / tablet.height
+        var active = CGRect(
+            x: area.region.minX * tablet.width,
+            y: area.region.minY * tablet.height,
+            width: area.region.width * tablet.width,
+            height: area.region.height * tablet.height
+        )
 
-        var active = CGRect(origin: .zero, size: tablet)
-        if displayAspect > tabletAspect {
-            active.size.height = tablet.width / displayAspect
-            active.origin.y = (tablet.height - active.height) / 2
-        } else if displayAspect < tabletAspect {
-            active.size.width = tablet.height * displayAspect
-            active.origin.x = (tablet.width - active.width) / 2
+        if area.keepProportions, display.width > 0, display.height > 0 {
+            let displayAspect = display.width / display.height
+            let regionAspect = active.width / active.height
+            if displayAspect > regionAspect {
+                let height = active.width / displayAspect
+                active.origin.y += (active.height - height) / 2
+                active.size.height = height
+            } else if displayAspect < regionAspect {
+                let width = active.height * displayAspect
+                active.origin.x += (active.width - width) / 2
+                active.size.width = width
+            }
         }
         self.activeArea = active
     }

@@ -1,0 +1,198 @@
+import NibCore
+import NibDevice
+import SwiftUI
+
+struct AreaSettings: View {
+    @Bindable var driver: DriverController
+    @State private var displays: [DisplayInfo] = []
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Display", selection: $driver.area.display) {
+                    Text(mainDisplayTitle).tag(TabletArea.Display.main)
+                    if displays.count > 1 {
+                        Text("All Displays").tag(TabletArea.Display.allDisplays)
+                    }
+                    Divider()
+                    ForEach(displays) { display in
+                        Text(display.name).tag(TabletArea.Display.specific(uuid: display.uuid, name: display.name))
+                    }
+                    if case .specific(let uuid, let name) = driver.area.display,
+                       !displays.contains(where: { $0.uuid == uuid }) {
+                        Text("\(name) (Disconnected)").tag(driver.area.display)
+                    }
+                }
+            } footer: {
+                if case .specific(let uuid, _) = driver.area.display, !displays.contains(where: { $0.uuid == uuid }) {
+                    Text("This display is not connected; the main display is used until it is.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
+            Section {
+                TabletAreaEditor(
+                    region: regionBinding,
+                    activeArea: normalizedActiveArea,
+                    livePosition: driver.livePosition
+                )
+                .aspectRatio(CGFloat(TabletID.maxX) / CGFloat(TabletID.maxY), contentMode: .fit)
+                .padding(.vertical, 4)
+
+                Toggle("Keep proportions", isOn: $driver.area.keepProportions)
+            } header: {
+                Text("Active Area")
+            } footer: {
+                Text(footer)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
+                HStack {
+                    Spacer()
+                    Button("Restore Defaults") { driver.area = .default }
+                        .disabled(driver.area == .default)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .task {
+            // Displays come and go; keep the list current while visible.
+            while !Task.isCancelled {
+                let current = Displays.connected()
+                if current != displays { displays = current }
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+
+    private var mainDisplayTitle: String {
+        if let main = displays.first(where: \.isMain) { "Main Display (\(main.name))" } else { "Main Display" }
+    }
+
+    private var regionBinding: Binding<CGRect> {
+        Binding { driver.area.region } set: { driver.area.setRegion($0) }
+    }
+
+    /// The area the pen actually uses, after cropping to the display's proportions.
+    private var normalizedActiveArea: CGRect {
+        let active = AreaMapper(display: Displays.bounds(for: driver.area.display), area: driver.area).activeArea
+        return CGRect(x: active.minX / CGFloat(TabletID.maxX), y: active.minY / CGFloat(TabletID.maxY),
+                      width: active.width / CGFloat(TabletID.maxX), height: active.height / CGFloat(TabletID.maxY))
+    }
+
+    private var footer: String {
+        // The digitizer reports 200 units per millimeter.
+        let active = AreaMapper(display: Displays.bounds(for: driver.area.display), area: driver.area).activeArea
+        let size = "\(Int((active.width / 200).rounded())) × \(Int((active.height / 200).rounded())) mm"
+        return "Drag the area to move it and its corners to resize it. Active: \(size)."
+    }
+}
+
+/// Interactive tablet diagram: the configured region (dashed), the active area actually
+/// used (filled), and the live pen position.
+struct TabletAreaEditor: View {
+    @Binding var region: CGRect
+    let activeArea: CGRect
+    let livePosition: CGPoint?
+
+    @State private var dragStart: CGRect?
+
+    private enum Corner: CaseIterable {
+        case topLeft, topRight, bottomLeft, bottomRight
+    }
+
+    var body: some View {
+        GeometryReader { geometry in
+            let size = geometry.size
+            ZStack(alignment: .topLeading) {
+                RoundedRectangle(cornerRadius: 8)
+                    .fill(.quaternary.opacity(0.5))
+                RoundedRectangle(cornerRadius: 8)
+                    .strokeBorder(.secondary.opacity(0.4))
+
+                Rectangle()
+                    .fill(Color.accentColor.opacity(0.22))
+                    .frame(width: activeArea.width * size.width, height: activeArea.height * size.height)
+                    .offset(x: activeArea.minX * size.width, y: activeArea.minY * size.height)
+                    .allowsHitTesting(false)
+
+                Rectangle()
+                    .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 1.5, dash: [5, 3]))
+                    .contentShape(Rectangle())
+                    .frame(width: region.width * size.width, height: region.height * size.height)
+                    .offset(x: region.minX * size.width, y: region.minY * size.height)
+                    .gesture(moveGesture(in: size))
+                    .onHover { inside in inside ? NSCursor.openHand.push() : NSCursor.pop() }
+
+                ForEach(Corner.allCases, id: \.self) { corner in
+                    let point = position(of: corner)
+                    Circle()
+                        .fill(.white)
+                        .overlay(Circle().strokeBorder(Color.accentColor, lineWidth: 2))
+                        .frame(width: 12, height: 12)
+                        .offset(x: point.x * size.width - 6, y: point.y * size.height - 6)
+                        .gesture(resizeGesture(corner, in: size))
+                }
+
+                if let livePosition {
+                    Circle()
+                        .fill(Color.accentColor)
+                        .overlay(Circle().strokeBorder(.white, lineWidth: 2))
+                        .frame(width: 10, height: 10)
+                        .offset(x: livePosition.x * size.width - 5, y: livePosition.y * size.height - 5)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel("Tablet active area")
+        .accessibilityValue("\(Int(region.width * 100))% wide, \(Int(region.height * 100))% tall")
+    }
+
+    private func position(of corner: Corner) -> CGPoint {
+        switch corner {
+        case .topLeft: CGPoint(x: region.minX, y: region.minY)
+        case .topRight: CGPoint(x: region.maxX, y: region.minY)
+        case .bottomLeft: CGPoint(x: region.minX, y: region.maxY)
+        case .bottomRight: CGPoint(x: region.maxX, y: region.maxY)
+        }
+    }
+
+    private func moveGesture(in size: CGSize) -> some Gesture {
+        DragGesture()
+            .onChanged { value in
+                let start = dragStart ?? region
+                dragStart = start
+                region = start.offsetBy(dx: value.translation.width / size.width,
+                                        dy: value.translation.height / size.height)
+            }
+            .onEnded { _ in dragStart = nil }
+    }
+
+    private func resizeGesture(_ corner: Corner, in size: CGSize) -> some Gesture {
+        DragGesture()
+            .onChanged { value in
+                let start = dragStart ?? region
+                dragStart = start
+                let dx = value.translation.width / size.width
+                let dy = value.translation.height / size.height
+                let minSide = TabletArea.minimumSize
+                var minX = start.minX, minY = start.minY, maxX = start.maxX, maxY = start.maxY
+                switch corner {
+                case .topLeft:
+                    minX = min(max(start.minX + dx, 0), maxX - minSide); minY = min(max(start.minY + dy, 0), maxY - minSide)
+                case .topRight:
+                    maxX = max(min(start.maxX + dx, 1), minX + minSide); minY = min(max(start.minY + dy, 0), maxY - minSide)
+                case .bottomLeft:
+                    minX = min(max(start.minX + dx, 0), maxX - minSide); maxY = max(min(start.maxY + dy, 1), minY + minSide)
+                case .bottomRight:
+                    maxX = max(min(start.maxX + dx, 1), minX + minSide); maxY = max(min(start.maxY + dy, 1), minY + minSide)
+                }
+                region = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
+            }
+            .onEnded { _ in dragStart = nil }
+    }
+}

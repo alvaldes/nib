@@ -42,25 +42,39 @@ public final class DriverController {
         }
     }
 
+    public var area: TabletArea {
+        didSet {
+            refreshMapper()
+            try? areaStore.save(area)
+        }
+    }
+
     /// Raw pen pressure (0...1) while the pen touches, for the curve preview.
     public private(set) var livePressure = 0.0
+    /// Pen position in normalized tablet coordinates while in range, for the area preview.
+    public private(set) var livePosition: CGPoint?
 
     private let store: ButtonMapStore
     private let curveStore: PressureCurveStore
+    private let areaStore: TabletAreaStore
     private let emitter: PointerEmitter
     private var planner: PenEventPlanner
     @ObservationIgnored private var tablet: TabletDevice?
     @ObservationIgnored private var screenObserver: NSObjectProtocol?
 
-    public init(store: ButtonMapStore = .standard, curveStore: PressureCurveStore = .standard) {
+    public init(store: ButtonMapStore = .standard, curveStore: PressureCurveStore = .standard,
+                areaStore: TabletAreaStore = .standard) {
         let map = store.load()
         let curve = curveStore.load()
+        let area = areaStore.load()
         self.store = store
         self.curveStore = curveStore
+        self.areaStore = areaStore
         self.buttonMap = map
         self.pressureCurve = curve
+        self.area = area
         self.emitter = PointerEmitter(buttonMap: map)
-        self.planner = PenEventPlanner(mapper: Self.mainDisplayMapper())
+        self.planner = PenEventPlanner(mapper: Self.mapper(for: area))
         self.planner.pressureCurve = curve
     }
 
@@ -76,7 +90,7 @@ public final class DriverController {
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
         ) { [weak self] _ in
-            MainActor.assumeIsolated { self?.planner.mapper = Self.mainDisplayMapper() }
+            MainActor.assumeIsolated { self?.refreshMapper() }
         }
     }
 
@@ -109,6 +123,24 @@ public final class DriverController {
             emitter.post(action)
         }
         updateLivePressure(report)
+        updateLivePosition(report)
+    }
+
+    private func updateLivePosition(_ report: TabletReport) {
+        switch report {
+        case .pen(let state):
+            let position = CGPoint(x: Double(state.x) / Double(TabletID.maxX), y: Double(state.y) / Double(TabletID.maxY))
+            if let current = livePosition, hypot(position.x - current.x, position.y - current.y) < 0.004 { return }
+            livePosition = position
+        case .outOfRange:
+            if livePosition != nil { livePosition = nil }
+        case .auxKey:
+            break
+        }
+    }
+
+    private func refreshMapper() {
+        planner.mapper = Self.mapper(for: area)
     }
 
     /// Throttled so SwiftUI only redraws for visible changes.
@@ -149,7 +181,7 @@ public final class DriverController {
         }
     }
 
-    private static func mainDisplayMapper() -> AreaMapper {
-        AreaMapper(display: CGDisplayBounds(CGMainDisplayID()))
+    private static func mapper(for area: TabletArea) -> AreaMapper {
+        AreaMapper(display: Displays.bounds(for: area.display), area: area)
     }
 }
