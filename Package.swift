@@ -6,6 +6,12 @@ let package = Package(
     platforms: [.macOS(.v14)],
     targets: [
         .target(name: "NibCore"),
+        .target(
+            name: "NibDevice",
+            dependencies: ["NibCore"],
+            linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("IOUSBHost"), .linkedFramework("AppKit")]
+        ),
+        .executableTarget(name: "nib-driver", dependencies: ["NibCore", "NibDevice"]),
         .executableTarget(
             name: "nib-probe",
             dependencies: ["NibCore"],
