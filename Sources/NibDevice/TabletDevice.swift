@@ -31,6 +31,11 @@ public final class TabletDevice: @unchecked Sendable {
     public typealias ReportHandler = ([UInt8]) -> Void
     public typealias EventHandler = (Event) -> Void
 
+    /// Common modes, not just the default one: while AppKit tracks the mouse in Nib's own
+    /// menus and controls, the main run loop runs in event-tracking mode. If tablet reports
+    /// stopped there, the mouse-up that ends the tracking would never be posted.
+    private static var runLoopMode: CFString { CFRunLoopMode.commonModes.rawValue }
+
     private let manager: IOHIDManager
     private var device: IOHIDDevice?
     private let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: TabletID.reportLength)
@@ -58,13 +63,13 @@ public final class TabletDevice: @unchecked Sendable {
         let context = Unmanaged.passUnretained(self).toOpaque()
         IOHIDManagerRegisterDeviceMatchingCallback(manager, Self.matchingCallback, context)
         IOHIDManagerRegisterDeviceRemovalCallback(manager, Self.removalCallback, context)
-        IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        IOHIDManagerScheduleWithRunLoop(manager, CFRunLoopGetMain(), Self.runLoopMode)
     }
 
     public func stop() {
-        IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        IOHIDManagerUnscheduleFromRunLoop(manager, CFRunLoopGetMain(), Self.runLoopMode)
         if let device {
-            IOHIDDeviceUnscheduleFromRunLoop(device, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+            IOHIDDeviceUnscheduleFromRunLoop(device, CFRunLoopGetMain(), Self.runLoopMode)
             IOHIDDeviceClose(device, IOOptionBits(kIOHIDOptionsTypeNone))
         }
         device = nil
@@ -111,7 +116,7 @@ public final class TabletDevice: @unchecked Sendable {
             device, buffer, TabletID.reportLength, Self.inputCallback,
             Unmanaged.passUnretained(self).toOpaque()
         )
-        IOHIDDeviceScheduleWithRunLoop(device, CFRunLoopGetMain(), CFRunLoopMode.defaultMode.rawValue)
+        IOHIDDeviceScheduleWithRunLoop(device, CFRunLoopGetMain(), Self.runLoopMode)
         onEvent(.connected)
     }
 
