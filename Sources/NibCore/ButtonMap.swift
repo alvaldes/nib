@@ -23,7 +23,7 @@ public struct KeyShortcut: Codable, Equatable, Sendable {
 }
 
 /// A physical control on the tablet or pen.
-public enum TabletControl: Equatable, Sendable {
+public enum TabletControl: Hashable, Sendable {
     case pen(PenButton)
     /// Express key index, 1...5.
     case expressKey(Int)

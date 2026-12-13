@@ -123,32 +123,7 @@ struct PermissionRow: View {
     }
 }
 
-// MARK: - Buttons
-
-struct ButtonsSettings: View {
-    @Bindable var driver: DriverController
-
-    var body: some View {
-        Form {
-            Section("Pen") {
-                BindingRow(title: "Button 1", binding: $driver.buttonMap.penButton1)
-                BindingRow(title: "Button 2", binding: $driver.buttonMap.penButton2)
-            }
-            Section("Express Keys") {
-                ForEach(0..<ButtonMap.expressKeyCount, id: \.self) { index in
-                    BindingRow(title: "Key \(index + 1)", binding: $driver.buttonMap.expressKeys[index])
-                }
-            }
-            Section {
-                HStack {
-                    Spacer()
-                    Button("Restore Defaults") { driver.buttonMap = .default }
-                }
-            }
-        }
-        .formStyle(.grouped)
-    }
-}
+// MARK: - Buttons (see ButtonsSettings.swift)
 
 struct BindingRow: View {
     let title: String

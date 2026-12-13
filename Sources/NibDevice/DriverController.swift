@@ -28,11 +28,29 @@ public final class DriverController {
         }
     }
 
+    /// Bindings for apps without a profile ("All Apps").
     public var buttonMap: ButtonMap {
         didSet {
-            emitter.buttonMap = buttonMap
+            refreshButtonMap()
             try? store.save(buttonMap)
         }
+    }
+
+    /// Per-app bindings, used while that app is frontmost.
+    public var profiles: [AppProfile] {
+        didSet {
+            refreshButtonMap()
+            try? profileStore.save(profiles)
+        }
+    }
+
+    /// The frontmost app, as seen when choosing bindings.
+    public private(set) var frontmostApp: (bundleID: String, name: String)?
+
+    /// The profile in use right now, or nil when the default map applies.
+    public var activeProfile: AppProfile? {
+        guard let bundleID = frontmostApp?.bundleID else { return nil }
+        return profiles.first { $0.bundleID == bundleID }
     }
 
     public var pressureCurve: PressureCurve {
@@ -57,19 +75,23 @@ public final class DriverController {
     private let store: ButtonMapStore
     private let curveStore: PressureCurveStore
     private let areaStore: TabletAreaStore
+    private let profileStore: AppProfileStore
     private let emitter: PointerEmitter
     private var planner: PenEventPlanner
     @ObservationIgnored private var tablet: TabletDevice?
     @ObservationIgnored private var screenObserver: NSObjectProtocol?
+    @ObservationIgnored private var appObserver: NSObjectProtocol?
 
     public init(store: ButtonMapStore = .standard, curveStore: PressureCurveStore = .standard,
-                areaStore: TabletAreaStore = .standard) {
+                areaStore: TabletAreaStore = .standard, profileStore: AppProfileStore = .standard) {
         let map = store.load()
         let curve = curveStore.load()
         let area = areaStore.load()
         self.store = store
         self.curveStore = curveStore
         self.areaStore = areaStore
+        self.profileStore = profileStore
+        self.profiles = profileStore.load()
         self.buttonMap = map
         self.pressureCurve = curve
         self.area = area
@@ -93,6 +115,31 @@ public final class DriverController {
         ) { [weak self] _ in
             MainActor.assumeIsolated { self?.refreshMapper() }
         }
+
+        updateFrontmostApp(NSWorkspace.shared.frontmostApplication)
+        appObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main
+        ) { [weak self] notification in
+            let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+            let bundleID = app?.bundleIdentifier
+            let name = app?.localizedName
+            MainActor.assumeIsolated { self?.updateFrontmostApp(bundleID: bundleID, name: name) }
+        }
+    }
+
+    private func updateFrontmostApp(_ app: NSRunningApplication?) {
+        updateFrontmostApp(bundleID: app?.bundleIdentifier, name: app?.localizedName)
+    }
+
+    private func updateFrontmostApp(bundleID: String?, name: String?) {
+        // Nib's own Settings window must not switch the map away from the app being drawn in.
+        if let bundleID, bundleID == Bundle.main.bundleIdentifier { return }
+        frontmostApp = bundleID.map { ($0, name ?? $0) }
+        refreshButtonMap()
+    }
+
+    private func refreshButtonMap() {
+        emitter.buttonMap = AppProfile.buttonMap(for: frontmostApp?.bundleID, profiles: profiles, default: buttonMap)
     }
 
     // MARK: - Permissions

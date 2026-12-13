@@ -1,6 +1,6 @@
 import CoreGraphics
 
-public enum PenButton: Equatable, Sendable {
+public enum PenButton: Hashable, Sendable {
     case button1
     case button2
 }

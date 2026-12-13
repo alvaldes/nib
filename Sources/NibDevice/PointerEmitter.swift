@@ -14,6 +14,7 @@ public final class PointerEmitter {
         didSet { currentDisplay = nil }
     }
     private var currentDisplay: Int?
+    private var latch = BindingLatch()
 
     private let source = CGEventSource(stateID: .hidSystemState)
     private let deviceID: Int64 = 1
@@ -45,17 +46,28 @@ public final class PointerEmitter {
         case .tipUp(let point):
             postMouse(.leftMouseUp, at: point, pressure: 0, clickState: lastDown?.count ?? 1)
         case .buttonDown(let button, let point):
-            perform(buttonMap.binding(for: .pen(button)), down: true, at: point)
+            press(.pen(button), at: point)
         case .buttonUp(let button, let point):
-            perform(buttonMap.binding(for: .pen(button)), down: false, at: point)
+            release(.pen(button), at: point)
         case .auxKeyDown(let key):
-            perform(buttonMap.binding(for: .expressKey(key)), down: true, at: lastPoint)
+            press(.expressKey(key), at: lastPoint)
         case .auxKeyUp(let key):
-            perform(buttonMap.binding(for: .expressKey(key)), down: false, at: lastPoint)
+            release(.expressKey(key), at: lastPoint)
         }
     }
 
     // MARK: - Bindings
+
+    private func press(_ control: TabletControl, at point: CGPoint) {
+        let binding = buttonMap.binding(for: control)
+        latch.press(control, binding: binding)
+        perform(binding, down: true, at: point)
+    }
+
+    /// Releases what was pressed, even if the map changed while it was held.
+    private func release(_ control: TabletControl, at point: CGPoint) {
+        perform(latch.release(control, current: buttonMap.binding(for: control)), down: false, at: point)
+    }
 
     private func perform(_ binding: ButtonMap.Binding, down: Bool, at point: CGPoint) {
         switch binding {

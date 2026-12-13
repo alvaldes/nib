@@ -34,6 +34,7 @@ struct MenuContent: View {
 
     var body: some View {
         Text(driver.status.title)
+        Text("Profile: \(driver.activeProfile?.name ?? "All Apps")")
         Toggle("Enabled", isOn: $driver.isEnabled)
             .disabled(!driver.isTabletConnected)
         Divider()
