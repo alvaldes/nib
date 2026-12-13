@@ -71,6 +71,10 @@ public final class DriverController {
     public private(set) var livePressure = 0.0
     /// Pen position in normalized tablet coordinates while in range, for the area preview.
     public private(set) var livePosition: CGPoint?
+    /// Express key held right now (1...5), so Settings can show which key is which.
+    public private(set) var pressedExpressKey: Int?
+    /// Pen buttons held right now.
+    public private(set) var pressedPenButtons: Set<PenButton> = []
 
     private let store: ButtonMapStore
     private let curveStore: PressureCurveStore
@@ -172,6 +176,21 @@ public final class DriverController {
         }
         updateLivePressure(report)
         updateLivePosition(report)
+        updatePressedControls(report)
+    }
+
+    private func updatePressedControls(_ report: TabletReport) {
+        switch report {
+        case .pen(let state):
+            var buttons: Set<PenButton> = []
+            if state.button1 { buttons.insert(.button1) }
+            if state.button2 { buttons.insert(.button2) }
+            if buttons != pressedPenButtons { pressedPenButtons = buttons }
+        case .outOfRange:
+            if !pressedPenButtons.isEmpty { pressedPenButtons = [] }
+        case .auxKey(let key):
+            if key != pressedExpressKey { pressedExpressKey = key }
+        }
     }
 
     private func updateLivePosition(_ report: TabletReport) {

@@ -36,7 +36,8 @@ struct AreaSettings: View {
                     region: regionBinding,
                     activeArea: normalizedActiveArea,
                     livePosition: driver.livePosition,
-                    rotation: driver.area.rotation
+                    rotation: driver.area.rotation,
+                    pressedKey: driver.pressedExpressKey
                 )
                 .aspectRatio(orientedSize.width / orientedSize.height, contentMode: .fit)
                 .frame(maxHeight: 320)
@@ -103,7 +104,7 @@ struct AreaSettings: View {
         // The digitizer reports 200 units per millimeter.
         let active = AreaMapper(display: Displays.bounds(for: driver.area.display), area: driver.area).activeArea
         let size = "\(Int((active.width / 200).rounded())) × \(Int((active.height / 200).rounded())) mm"
-        return "Drag the area to move it and its corners to resize it. Active: \(size)."
+        return "Drag the area to move it and its corners to resize it. Active: \(size). Press an express key to see which number it is."
     }
 }
 
@@ -115,6 +116,7 @@ struct TabletAreaEditor: View {
     let livePosition: CGPoint?
     /// Where the express keys are, as the user sees the tablet.
     let rotation: TabletArea.Rotation
+    let pressedKey: Int?
 
     @State private var dragStart: CGRect?
 
@@ -131,8 +133,9 @@ struct TabletAreaEditor: View {
                 RoundedRectangle(cornerRadius: 8)
                     .strokeBorder(.secondary.opacity(0.4))
 
-                ExpressKeysStrip(rotation: rotation, size: size)
+                ExpressKeysStrip(rotation: rotation, size: size, pressedKey: pressedKey)
                     .allowsHitTesting(false)
+                    .zIndex(1)
 
                 Rectangle()
                     .fill(Color.accentColor.opacity(0.22))
@@ -218,31 +221,47 @@ struct TabletAreaEditor: View {
     }
 }
 
-/// Marks the side of the tablet where the express keys are, inside the diagram.
+/// The express keys, numbered as the tablet reports them and placed where they are
+/// for the chosen orientation. The key being held lights up.
 struct ExpressKeysStrip: View {
     let rotation: TabletArea.Rotation
     let size: CGSize
+    let pressedKey: Int?
+
+    /// Key 1 is assumed to be the top one in the standard orientation (keys on the left).
+    static let keyOrder = Array(1...ButtonMap.expressKeyCount)
+    private let inset: CGFloat = 12
 
     var body: some View {
-        let vertical = !rotation.isPortrait
-        let layout = vertical ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
-        layout {
-            ForEach(0..<ButtonMap.expressKeyCount, id: \.self) { _ in
-                Capsule()
-                    .fill(.secondary.opacity(0.45))
-                    .frame(width: vertical ? 4 : 10, height: vertical ? 10 : 4)
+        ZStack(alignment: .topLeading) {
+            ForEach(Array(Self.keyOrder.enumerated()), id: \.element) { slot, key in
+                let center = position(slot: slot)
+                let lit = pressedKey == key
+                Text("\(key)")
+                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .foregroundStyle(lit ? Color.white : Color.secondary)
+                    .frame(width: 18, height: 18)
+                    .background(Circle().fill(lit ? Color.accentColor : Color.secondary.opacity(0.18)))
+                    .scaleEffect(lit ? 1.2 : 1)
+                    .animation(.easeOut(duration: 0.12), value: lit)
+                    .offset(x: center.x - 9, y: center.y - 9)
             }
         }
-        .frame(width: vertical ? 4 : size.width, height: vertical ? size.height : 4)
-        .offset(x: offset.x, y: offset.y)
+        .frame(width: size.width, height: size.height, alignment: .topLeading)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Express keys")
     }
 
-    private var offset: CGPoint {
-        switch rotation {
-        case .none: CGPoint(x: 6, y: 0)
-        case .degrees90: CGPoint(x: 0, y: 6)
-        case .degrees180: CGPoint(x: size.width - 10, y: 0)
-        case .degrees270: CGPoint(x: 0, y: size.height - 10)
+    /// Slot position on the hardware's left edge, turned with the tablet.
+    private func position(slot: Int) -> CGPoint {
+        let v = 0.2 + 0.6 * Double(slot) / Double(ButtonMap.expressKeyCount - 1)
+        let (u, w): (Double, Double) = switch rotation {
+        case .none: (0, v)
+        case .degrees90: (1 - v, 0)
+        case .degrees180: (1, 1 - v)
+        case .degrees270: (v, 1)
         }
+        return CGPoint(x: min(max(u * size.width, inset), size.width - inset),
+                       y: min(max(w * size.height, inset), size.height - inset))
     }
 }

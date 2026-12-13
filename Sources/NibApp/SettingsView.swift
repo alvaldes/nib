@@ -128,6 +128,8 @@ struct PermissionRow: View {
 struct BindingRow: View {
     let title: String
     @Binding var binding: ButtonMap.Binding
+    /// Lit while the physical control is held, to tell keys apart.
+    var highlighted = false
 
     private enum Kind: Hashable {
         case none, left, right, middle, shortcut, scroll
@@ -158,7 +160,7 @@ struct BindingRow: View {
     }
 
     var body: some View {
-        LabeledContent(title) {
+        LabeledContent {
             HStack {
                 if case .shortcut(let shortcut) = binding {
                     ShortcutRecorder(shortcut: shortcut) { binding = .shortcut($0) }
@@ -177,6 +179,18 @@ struct BindingRow: View {
                 .labelsHidden()
                 .fixedSize()
             }
+        } label: {
+            HStack(spacing: 6) {
+                Text(title)
+                if highlighted {
+                    Image(systemName: "hand.point.up.left.fill")
+                        .foregroundStyle(Color.accentColor)
+                        .transition(.opacity)
+                }
+            }
+            .fontWeight(highlighted ? .semibold : .regular)
+            .foregroundStyle(highlighted ? Color.accentColor : .primary)
+            .animation(.easeOut(duration: 0.12), value: highlighted)
         }
     }
 }

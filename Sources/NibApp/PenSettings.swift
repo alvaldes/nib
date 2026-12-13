@@ -20,11 +20,12 @@ struct PenSettings: View {
             }
 
             Section {
-                CurveSlider(title: "Feel", value: softness, range: -1...1,
+                CurveSlider(title: "Feel", value: softness, values: Self.stops(-1, 1, by: 0.1),
                             minLabel: "Firm", maxLabel: "Soft")
-                CurveSlider(title: "Activation", value: threshold, range: PressureCurve.thresholdRange,
+                CurveSlider(title: "Activation", value: threshold,
+                            values: Self.stops(0, PressureCurve.thresholdRange.upperBound, by: 0.05),
                             minLabel: "Light", maxLabel: "Heavy")
-                CurveSlider(title: "Full pressure at", value: maximum, range: 0.1...1,
+                CurveSlider(title: "Full pressure at", value: maximum, values: Self.stops(0.1, 1, by: 0.05),
                             minLabel: "Light", maxLabel: "Heavy")
             } footer: {
                 Text("Activation ignores touches below it, so light contact neither draws nor clicks.")
@@ -43,6 +44,12 @@ struct PenSettings: View {
         .formStyle(.grouped)
     }
 
+    /// Evenly spaced slider stops, rounded so they compare exactly.
+    static func stops(_ from: Double, _ to: Double, by step: Double) -> [Double] {
+        let count = Int(((to - from) / step).rounded())
+        return (0...count).map { (((from + Double($0) * step) * 1000).rounded()) / 1000 }
+    }
+
     private var softness: Binding<Double> {
         Binding { driver.pressureCurve.softness } set: { driver.pressureCurve.update(softness: $0) }
     }
@@ -59,21 +66,18 @@ struct PenSettings: View {
 struct CurveSlider: View {
     let title: String
     @Binding var value: Double
-    let range: ClosedRange<Double>
+    let values: [Double]
     let minLabel: String
     let maxLabel: String
 
     var body: some View {
         LabeledContent(title) {
-            Slider(value: $value, in: range) {
-                Text(title)
-            } minimumValueLabel: {
+            HStack {
                 Text(minLabel).font(.caption).foregroundStyle(.secondary)
-            } maximumValueLabel: {
+                TickSlider(value: $value, values: values)
                 Text(maxLabel).font(.caption).foregroundStyle(.secondary)
             }
-            .labelsHidden()
-            .frame(width: 260)
+            .frame(width: 300)
         }
     }
 }

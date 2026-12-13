@@ -44,32 +44,30 @@ struct ButtonsSettings: View {
             }
 
             Section("Pen") {
-                BindingRow(title: "Button 1", binding: map.penButton1)
-                BindingRow(title: "Button 2", binding: map.penButton2)
+                BindingRow(title: "Button 1", binding: map.penButton1,
+                           highlighted: driver.pressedPenButtons.contains(.button1))
+                BindingRow(title: "Button 2", binding: map.penButton2,
+                           highlighted: driver.pressedPenButtons.contains(.button2))
             }
             Section("Express Keys") {
                 ForEach(0..<ButtonMap.expressKeyCount, id: \.self) { index in
-                    BindingRow(title: "Key \(index + 1)", binding: map.expressKeys[index])
+                    BindingRow(title: "Key \(index + 1)", binding: map.expressKeys[index],
+                               highlighted: driver.pressedExpressKey == index + 1)
                 }
             }
             if usesScroll {
                 Section {
                     LabeledContent("Scroll speed") {
                         HStack {
-                            Slider(value: logScrollSpeed, in: log2(ButtonMap.scrollSpeedRange.lowerBound)...log2(ButtonMap.scrollSpeedRange.upperBound)) {
-                                Text("Scroll speed")
-                            } minimumValueLabel: {
-                                Text("Slow").font(.caption).foregroundStyle(.secondary)
-                            } maximumValueLabel: {
-                                Text("Fast").font(.caption).foregroundStyle(.secondary)
-                            }
-                            .labelsHidden()
+                            Text("Slow").font(.caption).foregroundStyle(.secondary)
+                            TickSlider(value: map.scrollSpeed, values: Self.scrollSpeeds)
+                            Text("Fast").font(.caption).foregroundStyle(.secondary)
                             Text(map.wrappedValue.scrollSpeed, format: .number.precision(.fractionLength(2)))
                                 .monospacedDigit()
                                 .frame(width: 36, alignment: .trailing)
                             Text("×").foregroundStyle(.secondary)
                         }
-                        .frame(width: 300)
+                        .frame(width: 340)
                     }
                 } footer: {
                     Text("Applies to controls set to Scroll in this profile.")
@@ -101,15 +99,8 @@ struct ButtonsSettings: View {
         return $driver.buttonMap
     }
 
-    /// Logarithmic slider value, so slow speeds get as much travel as fast ones.
-    private var logScrollSpeed: Binding<Double> {
-        Binding {
-            log2(map.wrappedValue.scrollSpeed)
-        } set: { value in
-            // Snap to two decimals so the label and the stored value agree.
-            map.wrappedValue.scrollSpeed = (pow(2, value) * 100).rounded() / 100
-        }
-    }
+    /// Slider stops: fine steps at slow speeds, where the difference is felt the most.
+    static let scrollSpeeds: [Double] = [0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.75, 1, 1.25, 1.5, 2]
 
     private var usesScroll: Bool {
         let m = map.wrappedValue
