@@ -36,6 +36,8 @@ example) will probably work, but only the WP9620C has been tested.
   just work. Double and triple clicks follow the system click interval.
 - **Pressure curve.** Feel (soft ↔ firm), activation threshold and full-pressure point, with
   a live preview of where your pen is on the curve.
+- **Click stability.** Tip jitter does not turn taps into drags: the pointer holds still when
+  the tip lands until the pen moves or stays down a moment.
 - **Active area and display.** Use any part of the tablet, keep proportions or stretch, and
   map it to the main display, a specific display (remembered by UUID), or all displays,
   even when they only touch at a corner.

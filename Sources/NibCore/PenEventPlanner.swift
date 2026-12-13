@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 
 public enum PenButton: Hashable, Sendable {
     case button1
@@ -27,6 +28,11 @@ public struct PenEventPlanner {
     /// Current system cursor position; mouse mode starts from it when the pen arrives.
     public var cursorLocation: () -> CGPoint = { .zero }
     private var relative = RelativeMotion()
+    /// Off by default here; the app applies the saved setting.
+    public var clickFilter = ClickFilter.off
+    public var clock: () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+    /// Where the tip landed while the click filter holds the pointer still.
+    private var anchor: (point: CGPoint, tablet: CGPoint, time: TimeInterval)?
     public var pressureCurve = PressureCurve.default
     /// Raw pen pressure (0...1) of the last pen report, before the curve.
     public private(set) var lastRawPressure = 0.0
@@ -62,14 +68,23 @@ public struct PenEventPlanner {
         // A threshold also filters the hardware tip, so light touches do not click.
         let newTip = state.tip && (pressureCurve.threshold == 0 || raw > pressureCurve.threshold)
         lastRawPressure = raw
-        lastPoint = point
 
         switch (tip, newTip) {
-        case (false, true): actions.append(.tipDown(point, pressure: pressure))
-        case (true, false): actions.append(.tipUp(point))
-        default: actions.append(.move(point, pressure: pressure, dragging: newTip))
+        case (false, true):
+            if !clickFilter.isOff {
+                anchor = (point, mapper.tabletPoint(x: state.x, y: state.y), clock())
+            }
+            actions.append(.tipDown(point, pressure: pressure))
+        case (true, false):
+            actions.append(.tipUp(anchor?.point ?? point))
+            anchor = nil
+        case (true, true) where holdsClick(state):
+            break // tip jitter: keep the click where it landed
+        default:
+            actions.append(.move(point, pressure: pressure, dragging: newTip))
         }
         tip = newTip
+        lastPoint = anchor?.point ?? point
 
         actions += transition(.button1, from: &button1, to: state.button1, at: point)
         actions += transition(.button2, from: &button2, to: state.button2, at: point)
@@ -83,10 +98,22 @@ public struct PenEventPlanner {
         return relative.move(to: mapper.tabletPoint(x: state.x, y: state.y), displays: displays)
     }
 
+    /// True while the click filter keeps the pointer at the landing point; releases it
+    /// for good once the pen travels past the radius or the delay elapses.
+    private mutating func holdsClick(_ state: PenState) -> Bool {
+        guard let held = anchor else { return false }
+        let p = mapper.tabletPoint(x: state.x, y: state.y)
+        let travel = hypot(p.x - held.tablet.x, p.y - held.tablet.y) / Double(TabletID.unitsPerMillimeter)
+        if travel <= clickFilter.radius && clock() - held.time < clickFilter.delay { return true }
+        anchor = nil
+        return false
+    }
+
     private mutating func handleOutOfRange() -> [PointerAction] {
         guard inRange else { return [] }
         var actions: [PointerAction] = []
         if tip { actions.append(.tipUp(lastPoint)) }
+        anchor = nil
         actions += transition(.button1, from: &button1, to: false, at: lastPoint)
         actions += transition(.button2, from: &button2, to: false, at: lastPoint)
         actions.append(.proximity(entering: false))

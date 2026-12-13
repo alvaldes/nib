@@ -34,10 +34,29 @@ struct PenSettings: View {
             }
 
             Section {
+                LabeledContent("Click stability") {
+                    HStack {
+                        TickSlider(value: clickLevel, values: ClickFilter.presets.indices.map(Double.init))
+                        Text(ClickFilter.presets[Int(clickLevel.wrappedValue)].name)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 56, alignment: .leading)
+                    }
+                    .frame(width: 300)
+                }
+            } footer: {
+                Text("Holds the pointer still when the tip lands, so taps stay clicks instead of tiny drags. A drag starts once you move the pen or keep it down a moment.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            Section {
                 HStack {
                     Spacer()
-                    Button("Restore Defaults") { driver.pressureCurve = .default }
-                        .disabled(driver.pressureCurve == .default)
+                    Button("Restore Defaults") {
+                        driver.pressureCurve = .default
+                        driver.clickFilter = .default
+                    }
+                        .disabled(driver.pressureCurve == .default && driver.clickFilter == .default)
                 }
             }
         }
@@ -48,6 +67,20 @@ struct PenSettings: View {
     static func stops(_ from: Double, _ to: Double, by step: Double) -> [Double] {
         let count = Int(((to - from) / step).rounded())
         return (0...count).map { (((from + Double($0) * step) * 1000).rounded()) / 1000 }
+    }
+
+    /// Index of the click stability preset closest to the saved filter.
+    private var clickLevel: Binding<Double> {
+        Binding {
+            let index = ClickFilter.presets.firstIndex { $0.filter == driver.clickFilter }
+                ?? ClickFilter.presets.indices.min {
+                    abs(ClickFilter.presets[$0].filter.radius - driver.clickFilter.radius)
+                        < abs(ClickFilter.presets[$1].filter.radius - driver.clickFilter.radius)
+                } ?? 0
+            return Double(index)
+        } set: { value in
+            driver.clickFilter = ClickFilter.presets[Int(value.rounded())].filter
+        }
     }
 
     private var softness: Binding<Double> {

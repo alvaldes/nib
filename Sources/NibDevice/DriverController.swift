@@ -60,6 +60,14 @@ public final class DriverController {
         }
     }
 
+    /// Keeps taps as clicks by holding the pointer still while the tip settles.
+    public var clickFilter: ClickFilter {
+        didSet {
+            planner.clickFilter = clickFilter
+            try? clickStore.save(clickFilter)
+        }
+    }
+
     public var area: TabletArea {
         didSet {
             refreshMapper()
@@ -79,6 +87,7 @@ public final class DriverController {
     private let store: ButtonMapStore
     private let curveStore: PressureCurveStore
     private let areaStore: TabletAreaStore
+    private let clickStore: ClickFilterStore
     private let profileStore: AppProfileStore
     private let emitter: PointerEmitter
     private var planner: PenEventPlanner
@@ -87,7 +96,8 @@ public final class DriverController {
     @ObservationIgnored private var appObserver: NSObjectProtocol?
 
     public init(store: ButtonMapStore = .standard, curveStore: PressureCurveStore = .standard,
-                areaStore: TabletAreaStore = .standard, profileStore: AppProfileStore = .standard) {
+                areaStore: TabletAreaStore = .standard, profileStore: AppProfileStore = .standard,
+                clickStore: ClickFilterStore = .standard) {
         let map = store.load()
         let curve = curveStore.load()
         let area = areaStore.load()
@@ -95,6 +105,8 @@ public final class DriverController {
         self.curveStore = curveStore
         self.areaStore = areaStore
         self.profileStore = profileStore
+        self.clickStore = clickStore
+        self.clickFilter = clickStore.load()
         self.profiles = profileStore.load()
         self.buttonMap = map
         self.pressureCurve = curve
@@ -103,6 +115,7 @@ public final class DriverController {
         self.planner = PenEventPlanner(mapper: Self.mapper(for: area))
         self.planner.pressureCurve = curve
         self.planner.cursorLocation = { CGEvent(source: nil)?.location ?? .zero }
+        self.planner.clickFilter = clickFilter
         refreshMapper()
     }
 
