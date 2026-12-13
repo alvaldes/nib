@@ -94,15 +94,16 @@ struct ScrollBindingTests {
         let map = try JSONDecoder().decode(ButtonMap.self, from: Data(json.utf8))
         #expect(map.penButton1 == .mouse(.right))
         #expect(map.penButton2 == .shortcut(KeyShortcut(keyCode: 49)))
-        #expect(map.scrollSpeed == 1)
+        #expect(map.scrollSpeed == 0.25)
     }
 
-    @Test("scroll speed defaults to 1×, round-trips, and is clamped")
+    @Test("scroll speed defaults to 0.25×, round-trips, and is clamped to 0.05...2")
     func scrollSpeed() throws {
-        #expect(ButtonMap.default.scrollSpeed == 1)
+        #expect(ButtonMap.default.scrollSpeed == 0.25)
+        #expect(ButtonMap.scrollSpeedRange == 0.05...2)
         var map = ButtonMap.default
-        map.scrollSpeed = 2.5
-        #expect(try JSONDecoder().decode(ButtonMap.self, from: JSONEncoder().encode(map)).scrollSpeed == 2.5)
+        map.scrollSpeed = 1.5
+        #expect(try JSONDecoder().decode(ButtonMap.self, from: JSONEncoder().encode(map)).scrollSpeed == 1.5)
         map.scrollSpeed = 99
         #expect(map.scrollSpeed == ButtonMap.scrollSpeedRange.upperBound)
     }

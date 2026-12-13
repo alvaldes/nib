@@ -44,18 +44,19 @@ public struct ButtonMap: Codable, Equatable, Sendable {
     }
 
     public static let expressKeyCount = 5
-    public static let scrollSpeedRange: ClosedRange<Double> = 0.25...4
+    public static let scrollSpeedRange: ClosedRange<Double> = 0.05...2
+    public static let defaultScrollSpeed = 0.25
 
     public var penButton1: Binding
     public var penButton2: Binding
     /// Bindings for express keys 1...5, in order.
     public var expressKeys: [Binding]
     /// Multiplier for controls bound to scroll.
-    public var scrollSpeed: Double = 1 {
+    public var scrollSpeed: Double = ButtonMap.defaultScrollSpeed {
         didSet { scrollSpeed = scrollSpeed.clamped(to: Self.scrollSpeedRange) }
     }
 
-    public init(penButton1: Binding, penButton2: Binding, expressKeys: [Binding], scrollSpeed: Double = 1) {
+    public init(penButton1: Binding, penButton2: Binding, expressKeys: [Binding], scrollSpeed: Double = ButtonMap.defaultScrollSpeed) {
         self.penButton1 = penButton1
         self.penButton2 = penButton2
         self.expressKeys = expressKeys
@@ -71,7 +72,7 @@ public struct ButtonMap: Codable, Equatable, Sendable {
             penButton2: try c.decode(Binding.self, forKey: .penButton2),
             expressKeys: try c.decode([Binding].self, forKey: .expressKeys),
             // Absent in files saved before scroll speed existed.
-            scrollSpeed: try c.decodeIfPresent(Double.self, forKey: .scrollSpeed) ?? 1
+            scrollSpeed: try c.decodeIfPresent(Double.self, forKey: .scrollSpeed) ?? ButtonMap.defaultScrollSpeed
         )
     }
 

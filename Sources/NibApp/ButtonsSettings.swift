@@ -56,7 +56,7 @@ struct ButtonsSettings: View {
                 Section {
                     LabeledContent("Scroll speed") {
                         HStack {
-                            Slider(value: map.scrollSpeed, in: ButtonMap.scrollSpeedRange) {
+                            Slider(value: logScrollSpeed, in: log2(ButtonMap.scrollSpeedRange.lowerBound)...log2(ButtonMap.scrollSpeedRange.upperBound)) {
                                 Text("Scroll speed")
                             } minimumValueLabel: {
                                 Text("Slow").font(.caption).foregroundStyle(.secondary)
@@ -99,6 +99,16 @@ struct ButtonsSettings: View {
             return $driver.profiles[index].buttonMap
         }
         return $driver.buttonMap
+    }
+
+    /// Logarithmic slider value, so slow speeds get as much travel as fast ones.
+    private var logScrollSpeed: Binding<Double> {
+        Binding {
+            log2(map.wrappedValue.scrollSpeed)
+        } set: { value in
+            // Snap to two decimals so the label and the stored value agree.
+            map.wrappedValue.scrollSpeed = (pow(2, value) * 100).rounded() / 100
+        }
     }
 
     private var usesScroll: Bool {
