@@ -76,6 +76,7 @@ public final class DriverController {
         self.emitter = PointerEmitter(buttonMap: map)
         self.planner = PenEventPlanner(mapper: Self.mapper(for: area))
         self.planner.pressureCurve = curve
+        refreshMapper()
     }
 
     public func start() {
@@ -141,6 +142,7 @@ public final class DriverController {
 
     private func refreshMapper() {
         planner.mapper = Self.mapper(for: area)
+        emitter.displays = area.display == .allDisplays ? Displays.allBounds() : [Displays.bounds(for: area.display)]
     }
 
     /// Throttled so SwiftUI only redraws for visible changes.

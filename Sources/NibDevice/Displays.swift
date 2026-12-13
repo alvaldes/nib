@@ -35,10 +35,15 @@ public enum Displays {
         case .main:
             return CGDisplayBounds(CGMainDisplayID())
         case .allDisplays:
-            return activeDisplayIDs().map(CGDisplayBounds).reduce(CGRect.null) { $0.union($1) }
+            return allBounds().reduce(CGRect.null) { $0.union($1) }
         case .specific(let uuid, _):
             return connected().first { $0.uuid == uuid }?.bounds ?? CGDisplayBounds(CGMainDisplayID())
         }
+    }
+
+    /// Bounds of every active display, in global coordinates.
+    public static func allBounds() -> [CGRect] {
+        activeDisplayIDs().map(CGDisplayBounds)
     }
 
     private static func activeDisplayIDs() -> [CGDirectDisplayID] {

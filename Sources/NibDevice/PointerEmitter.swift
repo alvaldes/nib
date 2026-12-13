@@ -7,6 +7,13 @@ import NibCore
 /// configured binding for pen buttons and express keys.
 public final class PointerEmitter {
     public var buttonMap: ButtonMap
+    /// When set (all displays mode), points are kept on a real display and the cursor
+    /// is warped between displays, which posted events alone cannot cross unless the
+    /// displays share an edge.
+    public var displays: [CGRect] = [] {
+        didSet { currentDisplay = nil }
+    }
+    private var currentDisplay: Int?
 
     private let source = CGEventSource(stateID: .hidSystemState)
     private let deviceID: Int64 = 1
@@ -16,6 +23,8 @@ public final class PointerEmitter {
 
     public init(buttonMap: ButtonMap) {
         self.buttonMap = buttonMap
+        // Warping would otherwise suppress events for 0.25 s.
+        source?.localEventsSuppressionInterval = 0
     }
 
     /// Whether this process may post events (Accessibility / "post event" permission).
@@ -109,13 +118,22 @@ public final class PointerEmitter {
         case .middle: .center
         }
         guard let event = CGEvent(mouseEventSource: source, mouseType: type,
-                                  mouseCursorPosition: point, mouseButton: mouseButton) else { return }
+                                  mouseCursorPosition: place(point), mouseButton: mouseButton) else { return }
         event.setIntegerValueField(.mouseEventSubtype, value: 1) // kCGEventMouseSubtypeTabletPoint
         event.setIntegerValueField(.mouseEventClickState, value: clickState)
         event.setDoubleValueField(.mouseEventPressure, value: pressure)
         event.setDoubleValueField(.tabletEventPointPressure, value: pressure)
         event.setIntegerValueField(.tabletEventDeviceID, value: deviceID)
         event.post(tap: .cghidEventTap)
+    }
+
+    private func place(_ point: CGPoint) -> CGPoint {
+        guard let snapped = DisplaySnap.snap(point, to: displays) else { return point }
+        if snapped.display != currentDisplay {
+            CGWarpMouseCursorPosition(snapped.point)
+            currentDisplay = snapped.display
+        }
+        return snapped.point
     }
 
     private func postProximity(entering: Bool) {
