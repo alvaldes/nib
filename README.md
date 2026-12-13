@@ -117,6 +117,7 @@ was worked out:
 ```sh
 swift run nib-probe            # activate full mode and dump reports
 swift run nib-probe --no-activate
+swift run nib-probe --click full   # post one click where the pointer is (plain|pressure|subtype|full)
 ```
 
 Run both from your own terminal: processes started by some tools and sandboxes can open HID

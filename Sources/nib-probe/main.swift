@@ -1,4 +1,5 @@
 // nib-probe: activates the tablet's full mode and dumps every raw HID input report.
+import CoreGraphics
 import Foundation
 import IOKit
 import IOKit.hid
@@ -7,6 +8,41 @@ import NibCore
 
 func hex(_ bytes: UnsafeBufferPointer<UInt8>) -> String {
     bytes.map { String(format: "%02x", $0) }.joined(separator: " ")
+}
+
+// MARK: - Click test
+
+/// Posts one left click where the cursor is, adding tablet fields step by step, to find
+/// which field some system UI rejects. Variants: plain, pressure, subtype, full.
+func clickTest(_ variant: String) -> Never {
+    let variants = ["plain", "pressure", "subtype", "full"]
+    guard variants.contains(variant) else {
+        print("usage: nib-probe --click <\(variants.joined(separator: "|"))>")
+        exit(2)
+    }
+    print("click(\(variant)): put the pointer on the target with the trackpad; clicking in 3 s…")
+    sleep(3)
+    let source = CGEventSource(stateID: .hidSystemState)
+    let location = CGEvent(source: nil)?.location ?? .zero
+    for (type, pressure) in [(CGEventType.leftMouseDown, 0.5), (.leftMouseUp, 0.0)] {
+        guard let event = CGEvent(mouseEventSource: source, mouseType: type,
+                                  mouseCursorPosition: location, mouseButton: .left) else { continue }
+        event.setIntegerValueField(.mouseEventClickState, value: 1)
+        if variant != "plain" {
+            event.setDoubleValueField(.mouseEventPressure, value: pressure)
+        }
+        if variant == "subtype" || variant == "full" {
+            event.setIntegerValueField(.mouseEventSubtype, value: 1) // tablet point
+        }
+        if variant == "full" {
+            event.setDoubleValueField(.tabletEventPointPressure, value: pressure)
+            event.setIntegerValueField(.tabletEventDeviceID, value: 1)
+        }
+        event.post(tap: .cghidEventTap)
+        usleep(80_000)
+    }
+    print("click(\(variant)): posted at \(Int(location.x)),\(Int(location.y))")
+    exit(0)
 }
 
 // MARK: - Activation
@@ -137,6 +173,10 @@ func startDump() {
 }
 
 setvbuf(stdout, nil, _IOLBF, 0)
+if let index = CommandLine.arguments.firstIndex(of: "--click") {
+    let variant = CommandLine.arguments.indices.contains(index + 1) ? CommandLine.arguments[index + 1] : ""
+    clickTest(variant)
+}
 if CommandLine.arguments.contains("--reset") { resetDevice() }
 let listenToControlMouse = CommandLine.arguments.contains("--control")
 let sendVsonInit = CommandLine.arguments.contains("--vson")
