@@ -1,0 +1,242 @@
+import NibCore
+import NibDevice
+import ServiceManagement
+import SwiftUI
+
+struct SettingsView: View {
+    let driver: DriverController
+
+    var body: some View {
+        TabView {
+            GeneralSettings(driver: driver)
+                .tabItem { Label("General", systemImage: "gearshape") }
+            ButtonsSettings(driver: driver)
+                .tabItem { Label("Buttons", systemImage: "button.programmable") }
+        }
+        .frame(width: 480)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+// MARK: - General
+
+struct GeneralSettings: View {
+    @Bindable var driver: DriverController
+    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var launchError: String?
+    @State private var canPostEvents = DriverController.canPostEvents
+    @State private var canMonitorInput = DriverController.canMonitorInput
+
+    var body: some View {
+        Form {
+            Section("Tablet") {
+                LabeledContent("Status") {
+                    HStack(spacing: 6) {
+                        Circle().fill(driver.status.color).frame(width: 8, height: 8)
+                        Text(driver.status.title)
+                    }
+                }
+                Toggle("Enabled", isOn: $driver.isEnabled)
+                    .disabled(!driver.isTabletConnected)
+            }
+
+            Section("Startup") {
+                Toggle("Launch at login", isOn: $launchAtLogin)
+                    .onChange(of: launchAtLogin) { _, enabled in setLaunchAtLogin(enabled) }
+                if let launchError {
+                    Text(launchError).font(.caption).foregroundStyle(.red)
+                }
+            }
+
+            Section {
+                PermissionRow(
+                    title: "Accessibility",
+                    detail: "Moves the pointer and presses shortcuts.",
+                    granted: canPostEvents,
+                    settingsAnchor: "Privacy_Accessibility"
+                )
+                PermissionRow(
+                    title: "Input Monitoring",
+                    detail: "Reads the pen and the express keys.",
+                    granted: canMonitorInput,
+                    settingsAnchor: "Privacy_ListenEvent"
+                )
+            } header: {
+                Text("Permissions")
+            } footer: {
+                Text("After granting a permission, quit and reopen Nib.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
+        .task {
+            // Permissions change in System Settings; keep the rows current while visible.
+            while !Task.isCancelled {
+                canPostEvents = DriverController.canPostEvents
+                canMonitorInput = DriverController.canMonitorInput
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    private func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            if enabled {
+                try SMAppService.mainApp.register()
+            } else {
+                try SMAppService.mainApp.unregister()
+            }
+            launchError = nil
+        } catch {
+            launchError = "Could not update login item: \(error.localizedDescription)"
+            launchAtLogin = SMAppService.mainApp.status == .enabled
+        }
+    }
+}
+
+struct PermissionRow: View {
+    let title: String
+    let detail: String
+    let granted: Bool
+    let settingsAnchor: String
+
+    var body: some View {
+        LabeledContent {
+            if granted {
+                Label("Granted", systemImage: "checkmark.circle.fill")
+                    .foregroundStyle(.green)
+            } else {
+                Button("Open Settings…") {
+                    let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(settingsAnchor)")!
+                    NSWorkspace.shared.open(url)
+                }
+            }
+        } label: {
+            Text(title)
+            Text(detail)
+        }
+    }
+}
+
+// MARK: - Buttons
+
+struct ButtonsSettings: View {
+    @Bindable var driver: DriverController
+
+    var body: some View {
+        Form {
+            Section("Pen") {
+                BindingRow(title: "Button 1", binding: $driver.buttonMap.penButton1)
+                BindingRow(title: "Button 2", binding: $driver.buttonMap.penButton2)
+            }
+            Section("Express Keys") {
+                ForEach(0..<ButtonMap.expressKeyCount, id: \.self) { index in
+                    BindingRow(title: "Key \(index + 1)", binding: $driver.buttonMap.expressKeys[index])
+                }
+            }
+            Section {
+                HStack {
+                    Spacer()
+                    Button("Restore Defaults") { driver.buttonMap = .default }
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+struct BindingRow: View {
+    let title: String
+    @Binding var binding: ButtonMap.Binding
+
+    private enum Kind: Hashable {
+        case none, left, right, middle, shortcut
+    }
+
+    private var kind: Binding<Kind> {
+        Binding {
+            switch binding {
+            case .none: .none
+            case .mouse(.left): .left
+            case .mouse(.right): .right
+            case .mouse(.middle): .middle
+            case .shortcut: .shortcut
+            }
+        } set: { newKind in
+            switch newKind {
+            case .none: binding = .none
+            case .left: binding = .mouse(.left)
+            case .right: binding = .mouse(.right)
+            case .middle: binding = .mouse(.middle)
+            case .shortcut:
+                if case .shortcut = binding { return }
+                binding = .shortcut(KeyShortcut(keyCode: 0x31))
+            }
+        }
+    }
+
+    var body: some View {
+        LabeledContent(title) {
+            HStack {
+                if case .shortcut(let shortcut) = binding {
+                    ShortcutRecorder(shortcut: shortcut) { binding = .shortcut($0) }
+                }
+                Picker(title, selection: kind) {
+                    Text("Nothing").tag(Kind.none)
+                    Divider()
+                    Text("Left Click").tag(Kind.left)
+                    Text("Right Click").tag(Kind.right)
+                    Text("Middle Click").tag(Kind.middle)
+                    Divider()
+                    Text("Keyboard Shortcut").tag(Kind.shortcut)
+                }
+                .labelsHidden()
+                .fixedSize()
+            }
+        }
+    }
+}
+
+/// Click to record the next key combination; Esc cancels.
+struct ShortcutRecorder: View {
+    let shortcut: KeyShortcut
+    let onChange: (KeyShortcut) -> Void
+    @State private var isRecording = false
+    @State private var monitor: Any?
+
+    var body: some View {
+        Button(isRecording ? "Type shortcut…" : shortcut.displayString) {
+            isRecording ? stopRecording() : startRecording()
+        }
+        .monospaced()
+        .onDisappear(perform: stopRecording)
+    }
+
+    private func startRecording() {
+        isRecording = true
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.keyCode != 0x35 {
+                onChange(KeyShortcut(keyCode: event.keyCode, modifiers: .init(event.modifierFlags)))
+            }
+            stopRecording()
+            return nil
+        }
+    }
+
+    private func stopRecording() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+        isRecording = false
+    }
+}
+
+extension KeyShortcut.Modifiers {
+    init(_ flags: NSEvent.ModifierFlags) {
+        self = []
+        if flags.contains(.command) { insert(.command) }
+        if flags.contains(.shift) { insert(.shift) }
+        if flags.contains(.option) { insert(.option) }
+        if flags.contains(.control) { insert(.control) }
+    }
+}

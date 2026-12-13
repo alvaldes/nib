@@ -11,6 +11,12 @@ let package = Package(
             dependencies: ["NibCore"],
             linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("IOUSBHost"), .linkedFramework("AppKit")]
         ),
+        .executableTarget(
+            name: "Nib",
+            dependencies: ["NibCore", "NibDevice"],
+            path: "Sources/NibApp",
+            linkerSettings: [.linkedFramework("ServiceManagement")]
+        ),
         .executableTarget(name: "nib-driver", dependencies: ["NibCore", "NibDevice"]),
         .executableTarget(
             name: "nib-probe",
