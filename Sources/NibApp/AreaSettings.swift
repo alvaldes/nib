@@ -36,13 +36,19 @@ struct AreaSettings: View {
                     region: regionBinding,
                     activeArea: normalizedActiveArea,
                     livePosition: driver.livePosition,
-                    keysOnRight: driver.area.leftHanded
+                    rotation: driver.area.rotation
                 )
-                .aspectRatio(CGFloat(TabletID.maxX) / CGFloat(TabletID.maxY), contentMode: .fit)
+                .aspectRatio(orientedSize.width / orientedSize.height, contentMode: .fit)
+                .frame(maxHeight: 320)
                 .padding(.vertical, 4)
 
                 Toggle("Keep proportions", isOn: $driver.area.keepProportions)
-                Toggle("Left-handed (rotate 180°)", isOn: $driver.area.leftHanded)
+                Picker("Express keys", selection: $driver.area.rotation) {
+                    Text("Left (standard)").tag(TabletArea.Rotation.none)
+                    Text("Top (90°)").tag(TabletArea.Rotation.degrees90)
+                    Text("Right (180°, left-handed)").tag(TabletArea.Rotation.degrees180)
+                    Text("Bottom (270°)").tag(TabletArea.Rotation.degrees270)
+                }
             } header: {
                 Text("Active Area")
             } footer: {
@@ -81,8 +87,16 @@ struct AreaSettings: View {
     /// The area the pen actually uses, after cropping to the display's proportions.
     private var normalizedActiveArea: CGRect {
         let active = AreaMapper(display: Displays.bounds(for: driver.area.display), area: driver.area).activeArea
-        return CGRect(x: active.minX / CGFloat(TabletID.maxX), y: active.minY / CGFloat(TabletID.maxY),
-                      width: active.width / CGFloat(TabletID.maxX), height: active.height / CGFloat(TabletID.maxY))
+        let size = orientedSize
+        return CGRect(x: active.minX / size.width, y: active.minY / size.height,
+                      width: active.width / size.width, height: active.height / size.height)
+    }
+
+    /// Tablet size as the user sees it, in raw units.
+    private var orientedSize: CGSize {
+        driver.area.rotation.isPortrait
+            ? CGSize(width: TabletID.maxY, height: TabletID.maxX)
+            : CGSize(width: TabletID.maxX, height: TabletID.maxY)
     }
 
     private var footer: String {
@@ -100,7 +114,7 @@ struct TabletAreaEditor: View {
     let activeArea: CGRect
     let livePosition: CGPoint?
     /// Where the express keys are, as the user sees the tablet.
-    let keysOnRight: Bool
+    let rotation: TabletArea.Rotation
 
     @State private var dragStart: CGRect?
 
@@ -117,15 +131,8 @@ struct TabletAreaEditor: View {
                 RoundedRectangle(cornerRadius: 8)
                     .strokeBorder(.secondary.opacity(0.4))
 
-                // Express keys strip.
-                VStack(spacing: 4) {
-                    ForEach(0..<ButtonMap.expressKeyCount, id: \.self) { _ in
-                        Capsule().fill(.secondary.opacity(0.35)).frame(width: 4, height: 10)
-                    }
-                }
-                .frame(width: 10, height: size.height)
-                .offset(x: keysOnRight ? size.width + 4 : -14)
-                .allowsHitTesting(false)
+                ExpressKeysStrip(rotation: rotation, size: size)
+                    .allowsHitTesting(false)
 
                 Rectangle()
                     .fill(Color.accentColor.opacity(0.22))
@@ -208,5 +215,34 @@ struct TabletAreaEditor: View {
                 region = CGRect(x: minX, y: minY, width: maxX - minX, height: maxY - minY)
             }
             .onEnded { _ in dragStart = nil }
+    }
+}
+
+/// Marks the side of the tablet where the express keys are, inside the diagram.
+struct ExpressKeysStrip: View {
+    let rotation: TabletArea.Rotation
+    let size: CGSize
+
+    var body: some View {
+        let vertical = !rotation.isPortrait
+        let layout = vertical ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
+        layout {
+            ForEach(0..<ButtonMap.expressKeyCount, id: \.self) { _ in
+                Capsule()
+                    .fill(.secondary.opacity(0.45))
+                    .frame(width: vertical ? 4 : 10, height: vertical ? 10 : 4)
+            }
+        }
+        .frame(width: vertical ? 4 : size.width, height: vertical ? size.height : 4)
+        .offset(x: offset.x, y: offset.y)
+    }
+
+    private var offset: CGPoint {
+        switch rotation {
+        case .none: CGPoint(x: 6, y: 0)
+        case .degrees90: CGPoint(x: 0, y: 6)
+        case .degrees180: CGPoint(x: size.width - 10, y: 0)
+        case .degrees270: CGPoint(x: 0, y: size.height - 10)
+        }
     }
 }

@@ -119,8 +119,9 @@ public final class PointerEmitter {
     /// The pointer stays where scrolling started.
     private func scroll(to point: CGPoint) {
         let delta = pan.delta(to: point)
-        let dx = delta.dx + scrollRemainder.dx
-        let dy = delta.dy + scrollRemainder.dy
+        let speed = buttonMap.scrollSpeed
+        let dx = delta.dx * speed + scrollRemainder.dx
+        let dy = delta.dy * speed + scrollRemainder.dy
         let wheelX = Int32(dx.rounded(.towardZero))
         let wheelY = Int32(dy.rounded(.towardZero))
         scrollRemainder = CGVector(dx: dx - CGFloat(wheelX), dy: dy - CGFloat(wheelY))

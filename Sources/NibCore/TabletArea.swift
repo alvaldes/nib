@@ -11,6 +11,18 @@ public struct TabletArea: Codable, Equatable, Sendable {
         case specific(uuid: String, name: String)
     }
 
+    /// How the tablet is turned on the desk, clockwise. Named in the UI by where
+    /// the express keys end up: left (none), top (90°), right (180°), bottom (270°).
+    public enum Rotation: Int, Codable, CaseIterable, Sendable {
+        case none = 0
+        case degrees90 = 90
+        case degrees180 = 180
+        case degrees270 = 270
+
+        /// 90° and 270° turn the tablet portrait.
+        public var isPortrait: Bool { self == .degrees90 || self == .degrees270 }
+    }
+
     /// Smallest region side, as a fraction of the tablet.
     public static let minimumSize: CGFloat = 0.1
 
@@ -19,16 +31,15 @@ public struct TabletArea: Codable, Equatable, Sendable {
     /// Crops the region to the display's aspect ratio so shapes are not stretched.
     public var keepProportions: Bool
     public var display: Display
-    /// Rotates the tablet 180° so the express keys sit on the right.
     /// The region is expressed in this user-facing orientation.
-    public var leftHanded: Bool
+    public var rotation: Rotation
 
     public init(region: CGRect = CGRect(x: 0, y: 0, width: 1, height: 1),
-                keepProportions: Bool = true, display: Display = .main, leftHanded: Bool = false) {
+                keepProportions: Bool = true, display: Display = .main, rotation: Rotation = .none) {
         self.region = Self.clamp(region)
         self.keepProportions = keepProportions
         self.display = display
-        self.leftHanded = leftHanded
+        self.rotation = rotation
     }
 
     public static let `default` = TabletArea()
@@ -49,7 +60,11 @@ public struct TabletArea: Codable, Equatable, Sendable {
     }
 
     // Decode through `init` so a hand-edited file is clamped too.
-    private enum CodingKeys: String, CodingKey { case region, keepProportions, display, leftHanded }
+    private enum CodingKeys: String, CodingKey {
+        case region, keepProportions, display, rotation
+        /// Read-only: files saved before rotation stored a left-handed flag (= 180°).
+        case leftHanded
+    }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -57,9 +72,17 @@ public struct TabletArea: Codable, Equatable, Sendable {
             region: try c.decode(CGRect.self, forKey: .region),
             keepProportions: try c.decode(Bool.self, forKey: .keepProportions),
             display: try c.decode(Display.self, forKey: .display),
-            // Absent in files saved before left-handed mode existed.
-            leftHanded: try c.decodeIfPresent(Bool.self, forKey: .leftHanded) ?? false
+            rotation: try c.decodeIfPresent(Rotation.self, forKey: .rotation)
+                ?? (try c.decodeIfPresent(Bool.self, forKey: .leftHanded) == true ? .degrees180 : .none)
         )
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var c = encoder.container(keyedBy: CodingKeys.self)
+        try c.encode(region, forKey: .region)
+        try c.encode(keepProportions, forKey: .keepProportions)
+        try c.encode(display, forKey: .display)
+        try c.encode(rotation, forKey: .rotation)
     }
 }
 

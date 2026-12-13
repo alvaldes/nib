@@ -52,6 +52,32 @@ struct ButtonsSettings: View {
                     BindingRow(title: "Key \(index + 1)", binding: map.expressKeys[index])
                 }
             }
+            if usesScroll {
+                Section {
+                    LabeledContent("Scroll speed") {
+                        HStack {
+                            Slider(value: map.scrollSpeed, in: ButtonMap.scrollSpeedRange) {
+                                Text("Scroll speed")
+                            } minimumValueLabel: {
+                                Text("Slow").font(.caption).foregroundStyle(.secondary)
+                            } maximumValueLabel: {
+                                Text("Fast").font(.caption).foregroundStyle(.secondary)
+                            }
+                            .labelsHidden()
+                            Text(map.wrappedValue.scrollSpeed, format: .number.precision(.fractionLength(2)))
+                                .monospacedDigit()
+                                .frame(width: 36, alignment: .trailing)
+                            Text("×").foregroundStyle(.secondary)
+                        }
+                        .frame(width: 300)
+                    }
+                } footer: {
+                    Text("Applies to controls set to Scroll in this profile.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+            }
+
             Section {
                 HStack {
                     Spacer()
@@ -73,6 +99,11 @@ struct ButtonsSettings: View {
             return $driver.profiles[index].buttonMap
         }
         return $driver.buttonMap
+    }
+
+    private var usesScroll: Bool {
+        let m = map.wrappedValue
+        return ([m.penButton1, m.penButton2] + m.expressKeys).contains(.scroll)
     }
 
     private var activeDescription: String {

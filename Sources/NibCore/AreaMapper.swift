@@ -9,15 +9,21 @@ public struct AreaMapper: Sendable {
     public let display: CGRect
     /// Active area in raw tablet units.
     public let activeArea: CGRect
+    /// Hardware size in raw units.
     private let tabletSize: CGSize
-    private let leftHanded: Bool
+    /// Size as the user sees the tablet (swapped when portrait).
+    private let orientedSize: CGSize
+    private let rotation: TabletArea.Rotation
 
     public init(display: CGRect, area: TabletArea = .default,
                 tabletWidth: Int = TabletID.maxX, tabletHeight: Int = TabletID.maxY) {
         self.display = display
-        let tablet = CGSize(width: tabletWidth, height: tabletHeight)
-        self.tabletSize = tablet
-        self.leftHanded = area.leftHanded
+        self.tabletSize = CGSize(width: tabletWidth, height: tabletHeight)
+        self.rotation = area.rotation
+        let tablet = area.rotation.isPortrait
+            ? CGSize(width: tabletHeight, height: tabletWidth)
+            : CGSize(width: tabletWidth, height: tabletHeight)
+        self.orientedSize = tablet
         var active = CGRect(
             x: area.region.minX * tablet.width,
             y: area.region.minY * tablet.height,
@@ -51,14 +57,19 @@ public struct AreaMapper: Sendable {
     /// Pen position in user-facing normalized tablet coordinates (0...1).
     public func normalizedPosition(x: UInt16, y: UInt16) -> CGPoint {
         let p = oriented(x: x, y: y)
-        return CGPoint(x: p.x / tabletSize.width, y: p.y / tabletSize.height)
+        return CGPoint(x: p.x / orientedSize.width, y: p.y / orientedSize.height)
     }
 
-    /// Raw coordinates in the user-facing orientation (rotated 180° when left-handed).
+    /// Raw coordinates in the user-facing orientation, for a tablet turned clockwise.
     private func oriented(x: UInt16, y: UInt16) -> CGPoint {
-        let point = CGPoint(x: CGFloat(x), y: CGFloat(y))
-        guard leftHanded else { return point }
-        return CGPoint(x: tabletSize.width - point.x, y: tabletSize.height - point.y)
+        let x = CGFloat(x), y = CGFloat(y)
+        let w = tabletSize.width, h = tabletSize.height
+        return switch rotation {
+        case .none: CGPoint(x: x, y: y)
+        case .degrees90: CGPoint(x: h - y, y: x)
+        case .degrees180: CGPoint(x: w - x, y: h - y)
+        case .degrees270: CGPoint(x: y, y: w - x)
+        }
     }
 
     private func clamp(_ value: CGFloat) -> CGFloat { min(max(value, 0), 1) }
