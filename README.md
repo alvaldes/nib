@@ -175,3 +175,7 @@ The parser tests use bytes captured from a real WP9620C.
 The initialization sequence and the WP9620C specifications come from the
 [OpenTabletDriver](https://github.com/OpenTabletDriver/OpenTabletDriver) tablet
 configurations.
+
+## License
+
+[MIT](LICENSE)
