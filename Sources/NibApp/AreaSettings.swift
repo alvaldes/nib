@@ -7,7 +7,7 @@ struct AreaSettings: View {
     @State private var displays: [DisplayInfo] = []
 
     var body: some View {
-        Form {
+        SettingsPage {
             Section {
                 Picker("Display", selection: $driver.area.display) {
                     Text(mainDisplayTitle).tag(TabletArea.Display.main)
@@ -18,81 +18,54 @@ struct AreaSettings: View {
                     ForEach(displays) { display in
                         Text(display.name).tag(TabletArea.Display.specific(uuid: display.uuid, name: display.name))
                     }
-                    if case .specific(let uuid, let name) = driver.area.display,
-                       !displays.contains(where: { $0.uuid == uuid }) {
+                    if displayIsDisconnected, case .specific(_, let name) = driver.area.display {
                         Text("\(name) (Disconnected)").tag(driver.area.display)
                     }
                 }
-            } footer: {
-                if case .specific(let uuid, _) = driver.area.display, !displays.contains(where: { $0.uuid == uuid }) {
-                    Text("This display is not connected; the main display is used until it is.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-
-            Section {
-                Picker("Pen moves the cursor", selection: $driver.area.mode) {
-                    Text("Like a pen").tag(TabletArea.Mode.pen)
-                    Text("Like a mouse").tag(TabletArea.Mode.mouse)
+                Picker("Tracking", selection: $driver.area.mode) {
+                    Text("Pen").tag(TabletArea.Mode.pen)
+                    Text("Mouse").tag(TabletArea.Mode.mouse)
                 }
                 .pickerStyle(.segmented)
                 if driver.area.mode == .mouse {
-                    LabeledContent("Speed") {
-                        HStack {
-                            Text("Slow").font(.caption).foregroundStyle(.secondary)
-                            TickSlider(value: $driver.area.mouseSpeed, values: Self.mouseSpeeds)
-                            Text("Fast").font(.caption).foregroundStyle(.secondary)
-                        }
-                        .frame(width: 300)
-                    }
+                    StepSlider(title: "Speed", value: $driver.area.mouseSpeed, values: Self.mouseSpeeds,
+                               minLabel: "Slow", maxLabel: "Fast")
                 }
+            } header: {
+                Text("Screen")
             } footer: {
-                Text(driver.area.mode == .pen
-                     ? "Each point of the tablet is a point on the screen. Best for drawing."
-                     : "The cursor moves as far as the pen does, from where it is, and stays put when you lift the pen.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                FooterText(screenFooter)
             }
 
             Section {
-                TabletAreaEditor(
-                    region: regionBinding,
-                    activeArea: normalizedActiveArea,
-                    livePosition: driver.livePosition,
-                    rotation: driver.area.rotation,
-                    pressedKey: driver.pressedExpressKey
-                )
-                .aspectRatio(orientedSize.width / orientedSize.height, contentMode: .fit)
-                .frame(maxHeight: 320)
-                .disabled(driver.area.mode == .mouse)
-                .opacity(driver.area.mode == .mouse ? 0.45 : 1)
-                .padding(.vertical, 4)
-
-                Toggle("Keep proportions", isOn: $driver.area.keepProportions)
                 Picker("Express keys", selection: $driver.area.rotation) {
                     Text("Left (standard)").tag(TabletArea.Rotation.none)
                     Text("Top (90°)").tag(TabletArea.Rotation.degrees90)
                     Text("Right (180°, left-handed)").tag(TabletArea.Rotation.degrees180)
                     Text("Bottom (270°)").tag(TabletArea.Rotation.degrees270)
                 }
-            } header: {
-                Text("Active Area")
-            } footer: {
-                Text(footer)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section {
-                HStack {
-                    Spacer()
-                    Button("Restore Defaults") { driver.area = .default }
-                        .disabled(driver.area == .default)
+                if driver.area.mode == .pen {
+                    TabletAreaEditor(
+                        region: regionBinding,
+                        activeArea: normalizedActiveArea,
+                        livePosition: driver.livePosition,
+                        rotation: driver.area.rotation,
+                        pressedKey: driver.pressedExpressKey
+                    )
+                    .aspectRatio(orientedSize.width / orientedSize.height, contentMode: .fit)
+                    .frame(maxHeight: 300)
+                    .padding(.vertical, 4)
+                    Toggle("Keep proportions", isOn: $driver.area.keepProportions)
                 }
+            } header: {
+                Text("Tablet")
+            } footer: {
+                FooterText(tabletFooter)
             }
+        } actions: {
+            Button("Restore Defaults") { driver.area = .default }
+                .disabled(driver.area == .default)
         }
-        .formStyle(.grouped)
         .task {
             // Displays come and go; keep the list current while visible.
             while !Task.isCancelled {
@@ -129,11 +102,28 @@ struct AreaSettings: View {
             : CGSize(width: TabletID.maxX, height: TabletID.maxY)
     }
 
-    private var footer: String {
-        // The digitizer reports 200 units per millimeter.
+    private var displayIsDisconnected: Bool {
+        guard case .specific(let uuid, _) = driver.area.display else { return false }
+        return !displays.contains { $0.uuid == uuid }
+    }
+
+    private var screenFooter: String {
+        let mode = driver.area.mode == .pen
+            ? "Pen: each point of the tablet is a point on the screen. Best for drawing."
+            : "Mouse: the cursor moves as far as the pen does, from where it is."
+        return displayIsDisconnected
+            ? "\(mode) The chosen display is not connected; the main display is used until it is."
+            : mode
+    }
+
+    private var tabletFooter: String {
+        guard driver.area.mode == .pen else {
+            return "Mouse tracking uses the whole tablet; the active area applies to pen tracking."
+        }
         let active = AreaMapper(display: Displays.bounds(for: driver.area.display), area: driver.area).activeArea
-        let size = "\(Int((active.width / 200).rounded())) × \(Int((active.height / 200).rounded())) mm"
-        return "Drag the area to move it and its corners to resize it. Active: \(size). Press an express key to see which number it is."
+        let mm = CGFloat(TabletID.unitsPerMillimeter)
+        return "Active: \(Int((active.width / mm).rounded())) × \(Int((active.height / mm).rounded())) mm. "
+            + "Drag the area to move it, its corners to resize it."
     }
 }
 

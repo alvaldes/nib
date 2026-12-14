@@ -8,9 +8,10 @@ struct ButtonsSettings: View {
     @Bindable var driver: DriverController
     /// Selected profile's bundle ID; nil edits the "All Apps" map.
     @State private var selection: String?
+    @State private var confirmingCopy = false
 
     var body: some View {
-        Form {
+        SettingsPage {
             Section {
                 Picker("Profile", selection: $selection) {
                     Text("All Apps").tag(String?.none)
@@ -21,10 +22,10 @@ struct ButtonsSettings: View {
                     }
                 }
                 HStack {
-                    Text(activeDescription)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                     Spacer()
+                    if let selection {
+                        Button("Remove Profile", role: .destructive) { removeProfile(selection) }
+                    }
                     Menu("Add App") {
                         ForEach(addableRunningApps, id: \.bundleID) { app in
                             Button(app.name) { addProfile(bundleID: app.bundleID, name: app.name) }
@@ -33,14 +34,11 @@ struct ButtonsSettings: View {
                         Button("Choose Application…", action: chooseApplication)
                     }
                     .fixedSize()
-                    if let selection {
-                        Button("Remove", role: .destructive) { removeProfile(selection) }
-                    }
                 }
+            } header: {
+                Text("Profile")
             } footer: {
-                Text("Apps without a profile use All Apps.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                FooterText("\(activeDescription) Apps without a profile use All Apps.")
             }
 
             Section("Pen") {
@@ -49,43 +47,40 @@ struct ButtonsSettings: View {
                 BindingRow(title: "Button 2", binding: map.penButton2,
                            highlighted: driver.pressedPenButtons.contains(.button2))
             }
-            Section("Express Keys") {
+
+            Section {
                 ForEach(0..<ButtonMap.expressKeyCount, id: \.self) { index in
                     BindingRow(title: "Key \(index + 1)", binding: map.expressKeys[index],
                                highlighted: driver.pressedExpressKey == index + 1)
                 }
-            }
-            if usesScroll {
-                Section {
-                    LabeledContent("Scroll speed") {
-                        HStack {
-                            Text("Slow").font(.caption).foregroundStyle(.secondary)
-                            TickSlider(value: map.scrollSpeed, values: Self.scrollSpeeds)
-                            Text("Fast").font(.caption).foregroundStyle(.secondary)
-                            Text(map.wrappedValue.scrollSpeed, format: .number.precision(.fractionLength(2)))
-                                .monospacedDigit()
-                                .frame(width: 36, alignment: .trailing)
-                            Text("×").foregroundStyle(.secondary)
-                        }
-                        .frame(width: 340)
-                    }
-                } footer: {
-                    Text("Applies to controls set to Scroll in this profile.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+            } header: {
+                Text("Express Keys")
+            } footer: {
+                FooterText("Press a key or a pen button to find its row.")
             }
 
-            Section {
-                HStack {
-                    Spacer()
-                    Button(selection == nil ? "Restore Defaults" : "Copy from All Apps") {
-                        map.wrappedValue = selection == nil ? .default : driver.buttonMap
-                    }
+            if usesScroll {
+                Section {
+                    StepSlider(title: "Scroll speed", value: map.scrollSpeed, values: Self.scrollSpeeds,
+                               minLabel: "Slow", maxLabel: "Fast",
+                               valueText: map.wrappedValue.scrollSpeed.formatted(.number.precision(.fractionLength(2))) + "×")
+                } footer: {
+                    FooterText("Applies to the controls set to Scroll in this profile.")
                 }
             }
+        } actions: {
+            if selection == nil {
+                Button("Restore Defaults") { map.wrappedValue = .default }
+                    .disabled(map.wrappedValue == .default)
+            } else {
+                Button("Copy from All Apps…") { confirmingCopy = true }
+                    .disabled(map.wrappedValue == driver.buttonMap)
+            }
         }
-        .formStyle(.grouped)
+        .confirmationDialog("Replace this profile's buttons with the All Apps ones?",
+                            isPresented: $confirmingCopy) {
+            Button("Replace", role: .destructive) { map.wrappedValue = driver.buttonMap }
+        }
         .onChange(of: driver.profiles) { _, profiles in
             if let selection, !profiles.contains(where: { $0.bundleID == selection }) { self.selection = nil }
         }
@@ -108,8 +103,8 @@ struct ButtonsSettings: View {
     }
 
     private var activeDescription: String {
-        guard let app = driver.frontmostApp else { return "In use: All Apps" }
-        return "In use for \(app.name): \(driver.activeProfile?.name ?? "All Apps")"
+        guard let app = driver.frontmostApp else { return "In use: All Apps." }
+        return "In use for \(app.name): \(driver.activeProfile?.name ?? "All Apps")."
     }
 
     private var addableRunningApps: [(bundleID: String, name: String)] {

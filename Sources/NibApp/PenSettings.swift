@@ -6,61 +6,41 @@ struct PenSettings: View {
     @Bindable var driver: DriverController
 
     var body: some View {
-        Form {
+        SettingsPage {
             Section {
                 PressureCurveGraph(curve: driver.pressureCurve, livePressure: driver.livePressure)
-                    .frame(height: 200)
+                    .frame(height: 180)
                     .padding(.vertical, 4)
+                StepSlider(title: "Feel", value: softness, values: Self.stops(-1, 1, by: 0.1),
+                           minLabel: "Firm", maxLabel: "Soft")
+                StepSlider(title: "Activation", value: threshold,
+                           values: Self.stops(0, PressureCurve.thresholdRange.upperBound, by: 0.05),
+                           minLabel: "Light", maxLabel: "Heavy")
+                StepSlider(title: "Full pressure at", value: maximum, values: Self.stops(0.1, 1, by: 0.05),
+                           minLabel: "Light", maxLabel: "Heavy")
             } header: {
-                Text("Pressure Curve")
+                Text("Pressure")
             } footer: {
-                Text("Press the pen on the tablet to see where you are on the curve.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                FooterText("Press the pen on the tablet to see where you are on the curve. Touches below Activation neither draw nor click.")
             }
 
             Section {
-                CurveSlider(title: "Feel", value: softness, values: Self.stops(-1, 1, by: 0.1),
-                            minLabel: "Firm", maxLabel: "Soft")
-                CurveSlider(title: "Activation", value: threshold,
-                            values: Self.stops(0, PressureCurve.thresholdRange.upperBound, by: 0.05),
-                            minLabel: "Light", maxLabel: "Heavy")
-                CurveSlider(title: "Full pressure at", value: maximum, values: Self.stops(0.1, 1, by: 0.05),
-                            minLabel: "Light", maxLabel: "Heavy")
+                StepSlider(title: "Click stability", value: clickLevel,
+                           values: ClickFilter.presets.indices.map(Double.init),
+                           minLabel: "Less", maxLabel: "More",
+                           valueText: ClickFilter.presets[Int(clickLevel.wrappedValue)].name)
+            } header: {
+                Text("Tip")
             } footer: {
-                Text("Activation ignores touches below it, so light contact neither draws nor clicks.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                FooterText("Holds the pointer still when the tip lands, so taps stay clicks instead of tiny drags. A drag starts once you move the pen or keep it down a moment.")
             }
-
-            Section {
-                LabeledContent("Click stability") {
-                    HStack {
-                        TickSlider(value: clickLevel, values: ClickFilter.presets.indices.map(Double.init))
-                        Text(ClickFilter.presets[Int(clickLevel.wrappedValue)].name)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 56, alignment: .leading)
-                    }
-                    .frame(width: 300)
-                }
-            } footer: {
-                Text("Holds the pointer still when the tip lands, so taps stay clicks instead of tiny drags. A drag starts once you move the pen or keep it down a moment.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        } actions: {
+            Button("Restore Defaults") {
+                driver.pressureCurve = .default
+                driver.clickFilter = .default
             }
-
-            Section {
-                HStack {
-                    Spacer()
-                    Button("Restore Defaults") {
-                        driver.pressureCurve = .default
-                        driver.clickFilter = .default
-                    }
-                        .disabled(driver.pressureCurve == .default && driver.clickFilter == .default)
-                }
-            }
+            .disabled(driver.pressureCurve == .default && driver.clickFilter == .default)
         }
-        .formStyle(.grouped)
     }
 
     /// Evenly spaced slider stops, rounded so they compare exactly.
@@ -93,25 +73,6 @@ struct PenSettings: View {
 
     private var maximum: Binding<Double> {
         Binding { driver.pressureCurve.maximum } set: { driver.pressureCurve.update(maximum: $0) }
-    }
-}
-
-struct CurveSlider: View {
-    let title: String
-    @Binding var value: Double
-    let values: [Double]
-    let minLabel: String
-    let maxLabel: String
-
-    var body: some View {
-        LabeledContent(title) {
-            HStack {
-                Text(minLabel).font(.caption).foregroundStyle(.secondary)
-                TickSlider(value: $value, values: values)
-                Text(maxLabel).font(.caption).foregroundStyle(.secondary)
-            }
-            .frame(width: 300)
-        }
     }
 }
 
